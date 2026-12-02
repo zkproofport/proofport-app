@@ -65,7 +65,7 @@ answer is worse than none: leave the cell empty rather than guess.
 | Content ratings | | 2026-08-31 |
 | Sign in details | | 2026-08-31 |
 | Ads | | 2026-08-31 |
-| Privacy policy | `https://github.com/zkproofport/proofport-app/blob/main/docs/legal/privacy-policy.md` — checked 2026-09-04, reachable without auth (HTTP 200), repo is public | 2026-08-31 |
+| Privacy policy | `https://zkproofport.com/privacy` (moved 2026-12-02; Korean at `/privacy/ko`). The Play Console field still held the old GitHub URL `docs/legal/privacy-policy.md`, which now only points to the new page — change the field in Play Console → App content → Privacy policy | 2026-12-02 |
 
 The target-age and privacy-policy values above are read from the Publishing
 overview's own description text, so they are the console's words rather than a

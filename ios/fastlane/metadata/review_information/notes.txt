@@ -69,4 +69,4 @@ History > Clear All removes saved proof records. More > Clear Local Data
 clears local app data. More > Export Proof History exports the saved records.
 
 PRIVACY POLICY
-https://github.com/zkproofport/proofport-app/blob/main/docs/legal/privacy-policy.md
+https://zkproofport.com/privacy

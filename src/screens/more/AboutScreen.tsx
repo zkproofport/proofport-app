@@ -13,7 +13,7 @@ import {getVersionDisplay} from '../../utils/version';
 import {useSettings} from '../../hooks/useSettings';
 import {SettingsGroup, SettingsRow} from './SettingsParts';
 
-const PRIVACY_POLICY_URL = 'https://github.com/zkproofport/proofport-app/blob/main/docs/legal/privacy-policy.md';
+const PRIVACY_POLICY_URL = 'https://zkproofport.com/privacy';
 type MoreNavigation = NativeStackNavigationProp<MoreStackParamList>;
 
 const AboutScreen: React.FC<MoreTabScreenProps<'About'>> = () => {

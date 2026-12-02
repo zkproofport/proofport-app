@@ -344,7 +344,7 @@ describe('language and About navigation', () => {
   it('opens the privacy policy and OpenStoa website in the internal browser', async () => {
     await render(React.createElement(AboutScreen, {} as never));
     await press('about-privacy');
-    expect(mockNavigate).toHaveBeenCalledWith('InAppBrowser', {url: 'https://github.com/zkproofport/proofport-app/blob/main/docs/legal/privacy-policy.md', title: mockTranslate('host.about.privacyPolicy')});
+    expect(mockNavigate).toHaveBeenCalledWith('InAppBrowser', {url: 'https://zkproofport.com/privacy', title: mockTranslate('host.about.privacyPolicy')});
     await press('about-openstoa');
     expect(mockNavigate).toHaveBeenCalledWith('InAppBrowser', {url: 'https://www.openstoa.xyz', title: 'OpenStoa'});
   });
