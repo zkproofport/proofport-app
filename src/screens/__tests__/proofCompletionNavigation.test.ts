@@ -20,6 +20,7 @@ const mockRoute = {params: {
 }};
 const mockProofHook = () => ({resetProofCache: mockResetCache});
 
+jest.mock('react-native-safe-area-context', () => ({SafeAreaView: 'SafeAreaView'}));
 jest.mock('react-native', () => ({
   View: 'View', Text: 'Text', SafeAreaView: 'SafeAreaView', ScrollView: 'ScrollView',
   TouchableOpacity: 'TouchableOpacity', ActivityIndicator: 'ActivityIndicator',

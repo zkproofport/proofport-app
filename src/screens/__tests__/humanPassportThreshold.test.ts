@@ -19,6 +19,7 @@ const mockNavigate = jest.fn();
 let mockAccount: string | null = null;
 const mockSurvey = jest.fn();
 
+jest.mock('react-native-safe-area-context', () => ({SafeAreaView: 'SafeAreaView'}));
 jest.mock('react-native', () => ({
   SafeAreaView: 'SafeAreaView', ScrollView: 'ScrollView', Text: 'Text', TextInput: 'TextInput',
   TouchableOpacity: 'TouchableOpacity', View: 'View',

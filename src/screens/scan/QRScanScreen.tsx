@@ -3,12 +3,12 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   TouchableOpacity,
   Alert,
   Linking,
   Platform,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {
   Camera,
   useCameraDevice,
@@ -127,7 +127,7 @@ const QRScanScreen: React.FC = () => {
 
   if (!hasPermission) {
     return (
-      <SafeAreaView style={[styles.container, {backgroundColor: themeColors.background.primary}]}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={[styles.container, {backgroundColor: themeColors.background.primary}]}>
         <View style={styles.permissionContainer}>
           <Text style={styles.permissionIcon}>📷</Text>
           <Text style={[styles.permissionTitle, {color: themeColors.text.primary}]}>{t('host.scan.permissionTitle')}</Text>
@@ -147,7 +147,7 @@ const QRScanScreen: React.FC = () => {
 
   if (!device) {
     return (
-      <SafeAreaView style={[styles.container, {backgroundColor: themeColors.background.primary}]}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={[styles.container, {backgroundColor: themeColors.background.primary}]}>
         <View style={styles.permissionContainer}>
           <Text style={[styles.permissionTitle, {color: themeColors.text.primary}]}>{t('host.scan.noCameraTitle')}</Text>
           <Text style={[styles.permissionText, {color: themeColors.text.secondary}]}>
@@ -167,7 +167,7 @@ const QRScanScreen: React.FC = () => {
         codeScanner={codeScanner}
         {...(Platform.OS === 'android' && {photo: true})}
       />
-      <SafeAreaView style={styles.overlay}>
+      <SafeAreaView edges={['top', 'left', 'right']} style={styles.overlay}>
         <Text style={[styles.overlayTitle, {color: themeColors.text.primary}]}>{t('host.scan.overlayTitle')}</Text>
         <View style={styles.scanFrame}>
           <View style={[styles.corner, styles.cornerTL, {borderColor: themeColors.info[500]}]} />

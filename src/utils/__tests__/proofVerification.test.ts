@@ -548,6 +548,19 @@ describe('a History proof older than the request window is asked of the contract
     [900, 'core'],
     [901, 'contract'],
   ] as const)('%ss old: goes to the %s (the window is core\'s 900 s, exclusive)', async (age, via) => {
+    // The proof is dated from one clock read and its age taken from a later
+    // one; on a loaded run a second boundary fell between them and 900 became
+    // 901. One frozen instant for both reads.
+    const frozen = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(frozen);
+    try {
+      await boundaryCase(age, via);
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  async function boundaryCase(age: number, via: 'core' | 'contract'): Promise<void> {
     for (const circuit of CIRCUITS) {
       jest.clearAllMocks();
       mockVerifyProofOnChain.mockResolvedValue({valid: true});
@@ -558,7 +571,7 @@ describe('a History proof older than the request window is asked of the contract
         [circuit, via === 'core' ? 1 : 0, via === 'core' ? 0 : 1],
       );
     }
-  });
+  }
 
   it('a proof dated in the future goes through core, which judges the clock skew', async () => {
     mockVerifyProofOnChain.mockResolvedValue({valid: false, error: 'ahead of this verifier\'s clock'});

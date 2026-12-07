@@ -3,12 +3,12 @@ import {
   View,
   Text,
   StyleSheet,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   Alert,
   ActivityIndicator,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import Clipboard from '@react-native-clipboard/clipboard';
 import {useRoute, useNavigation, RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -251,7 +251,7 @@ export const ProofCompleteScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={{flex: 1, backgroundColor: themeColors.background.primary}}>
+    <SafeAreaView edges={['left', 'right']} style={{flex: 1, backgroundColor: themeColors.background.primary}}>
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.contentContainer}

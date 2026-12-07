@@ -4,7 +4,8 @@
  * navigator, no proof review, no way past it except the store.
  */
 import React, {useCallback} from 'react';
-import {Image, Linking, SafeAreaView, StyleSheet, Text, View} from 'react-native';
+import {Image, Linking, StyleSheet, Text, View} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {useTranslation} from 'react-i18next';
 import {Button} from '../components/ui';
 import {useError, useThemeColors} from '../context';

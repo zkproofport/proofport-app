@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
-import {View, Text, StyleSheet, SafeAreaView, ScrollView, TouchableOpacity} from 'react-native';
+import {View, Text, StyleSheet, ScrollView, TouchableOpacity} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useTranslation} from 'react-i18next';
@@ -74,7 +75,7 @@ export const CountryInputScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={{flex: 1, backgroundColor: themeColors.background.primary}}>
+    <SafeAreaView edges={['left', 'right']} style={{flex: 1, backgroundColor: themeColors.background.primary}}>
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.contentContainer}

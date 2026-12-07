@@ -24,7 +24,8 @@
  * here rather than travelling on as a proof about something nobody chose.
  */
 import React, {useCallback, useMemo, useState} from 'react';
-import {Text, StyleSheet, SafeAreaView, TextInput, TouchableOpacity, View} from 'react-native';
+import {Text, StyleSheet, TextInput, TouchableOpacity, View} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation, useRoute} from '@react-navigation/native';
 import type {RouteProp} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
@@ -285,7 +286,7 @@ export const ActionInputScreen: React.FC = () => {
   });
 
   return (
-    <SafeAreaView style={{flex: 1, backgroundColor: themeColors.background.primary}}>
+    <SafeAreaView edges={['left', 'right']} style={{flex: 1, backgroundColor: themeColors.background.primary}}>
       <KeyboardSafeScroll
         style={styles.scrollView}
         contentContainerStyle={styles.contentContainer}

@@ -14,7 +14,8 @@
  * selected without a score behind it, and nothing continues without a chain.
  */
 import React, {useEffect, useMemo, useState} from 'react';
-import {Text, StyleSheet, SafeAreaView, ScrollView, TextInput} from 'react-native';
+import {Text, StyleSheet, ScrollView, TextInput} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useTranslation} from 'react-i18next';
@@ -90,7 +91,7 @@ export const HumanPassportInputScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={{flex: 1, backgroundColor: themeColors.background.primary}}>
+    <SafeAreaView edges={['left', 'right']} style={{flex: 1, backgroundColor: themeColors.background.primary}}>
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.contentContainer} keyboardShouldPersistTaps="handled">
         <Card style={styles.card}>
           <Text style={{fontSize: 11, fontWeight: '600', color: themeColors.info[400], letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 8}}>

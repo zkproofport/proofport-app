@@ -10,6 +10,7 @@ const mockOpenURL = jest.fn();
 const mockShowError = jest.fn();
 let mockLanguage = 'ko';
 
+jest.mock('react-native-safe-area-context', () => ({SafeAreaView: 'SafeAreaView'}));
 jest.mock('react-native', () => ({
   Image: 'Image',
   SafeAreaView: 'SafeAreaView',

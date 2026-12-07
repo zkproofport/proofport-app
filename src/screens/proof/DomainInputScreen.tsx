@@ -1,5 +1,6 @@
 import React, {useState} from 'react';
-import {Text, StyleSheet, SafeAreaView, TextInput, TouchableOpacity} from 'react-native';
+import {Text, StyleSheet, TextInput, TouchableOpacity} from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 import {useTranslation} from 'react-i18next';
@@ -54,7 +55,7 @@ export const DomainInputScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={{flex: 1, backgroundColor: themeColors.background.primary}}>
+    <SafeAreaView edges={['left', 'right']} style={{flex: 1, backgroundColor: themeColors.background.primary}}>
       <KeyboardSafeScroll
         style={styles.scrollView}
         contentContainerStyle={styles.contentContainer}
