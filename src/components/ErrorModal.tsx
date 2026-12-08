@@ -1,11 +1,15 @@
 import React from 'react';
 import {Modal, View, Text, StyleSheet, TouchableOpacity} from 'react-native';
 import {useTranslation} from 'react-i18next';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useError} from '../context/ErrorContext';
 
 export const ErrorModal: React.FC = () => {
   const {error, clearError} = useError();
   const {t} = useTranslation();
+  // A bottom sheet: with edge-to-edge it reaches behind the Android navigation
+  // bar, so its padding includes the bar (see components/ui/molecules/Select.tsx).
+  const bottomInset = useSafeAreaInsets().bottom;
 
   if (!error) return null;
 
@@ -30,7 +34,7 @@ export const ErrorModal: React.FC = () => {
       transparent={true}
       onRequestClose={clearError}>
       <View style={styles.overlay}>
-        <View style={styles.container}>
+        <View style={[styles.container, {paddingBottom: Math.max(24, bottomInset + 16)}]}>
           {/* Error Icon */}
           <View style={styles.iconContainer}>
             <View style={styles.errorCircle}>

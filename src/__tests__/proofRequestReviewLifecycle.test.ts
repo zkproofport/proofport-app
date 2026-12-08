@@ -27,7 +27,7 @@ let mockParsed: ProofRequest;
 jest.mock('../config/AppKitConfig', () => ({}));
 jest.mock('react-native-gesture-handler', () => ({GestureHandlerRootView: 'Root'}));
 jest.mock('react-native-keyboard-controller', () => ({KeyboardProvider: 'Keyboard'}));
-jest.mock('react-native-safe-area-context', () => ({SafeAreaProvider: 'SafeArea'}));
+jest.mock('react-native-safe-area-context', () => ({SafeAreaProvider: 'SafeArea', useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 jest.mock('react-native', () => ({
   Platform: {OS: 'ios'}, Modal: 'Modal', View: 'View', Text: 'Text', TouchableOpacity: 'TouchableOpacity',
   StyleSheet: {create: (styles: unknown) => styles},

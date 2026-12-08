@@ -14,7 +14,7 @@ jest.mock('react-native', () => ({
   Platform: {get OS() {return mockPlatform;}}, Share: {share: (...args: unknown[]) => mockShare(...args)},
   Animated: {Value: class {setValue() {}}, View: 'AnimatedView', timing: () => ({start: () => {}})},
 }));
-jest.mock('react-native-safe-area-context', () => ({SafeAreaView: 'SafeAreaView'}));
+jest.mock('react-native-safe-area-context', () => ({SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 jest.mock('react-native-vector-icons/Feather', () => 'Feather');
 jest.mock('react-native-webview', () => ({
   WebView: require('react').forwardRef((props: Record<string, unknown>, ref: unknown) => {

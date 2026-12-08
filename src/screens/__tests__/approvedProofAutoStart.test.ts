@@ -26,7 +26,7 @@ const mockSteps: unknown[] = [];
 const mockProofHook = () => ({proofSteps: mockSteps, parsedProof: mockParsedProof, isGenerating: false,
   generateProofWithSteps: mockGenerate, resetProofCache: mockReset});
 
-jest.mock('react-native-safe-area-context', () => ({SafeAreaView: 'SafeAreaView'}));
+jest.mock('react-native-safe-area-context', () => ({SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 jest.mock('react-native', () => ({
   NativeModules: {}, AppState: {addEventListener: () => ({remove: () => {}})},
   View: 'View', Text: 'Text', SafeAreaView: 'SafeAreaView', ScrollView: 'ScrollView', ActivityIndicator: 'ActivityIndicator',

@@ -56,6 +56,20 @@ describe('safe area on Android', () => {
     expect(missing).toEqual([]);
   });
 
+  // A Modal reaches the bottom of the window, behind the Android navigation bar
+  // once the app is edge-to-edge. Measured 2026-12-08 on KProof (same change):
+  // an error sheet's button sat half under the bar. Every Modal screen accounts
+  // for the bar, through useSafeAreaInsets or a library SafeAreaView.
+  it('every file that draws a Modal accounts for the navigation bar', () => {
+    const missing = files
+      .filter(file => {
+        const text = fs.readFileSync(file, 'utf8');
+        return /<Modal\b/.test(text) && !/useSafeAreaInsets\(\)|<SafeAreaView\b/.test(text);
+      })
+      .map(file => path.relative(ROOT, file));
+    expect(missing).toEqual([]);
+  });
+
   it('the pattern catches the import shape it guards against', () => {
     expect(CORE_SAFE_AREA.test("import {Text, SafeAreaView, View} from 'react-native';")).toBe(true);
     expect(CORE_SAFE_AREA.test("import {SafeAreaView} from 'react-native-safe-area-context';")).toBe(false);

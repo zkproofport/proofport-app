@@ -1,6 +1,7 @@
 import React from 'react';
 import {Modal, View, Text, StyleSheet, TouchableOpacity} from 'react-native';
 import {useTranslation} from 'react-i18next';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useThemeColors} from '../context';
 import {Icon} from './ui';
 import type {ReturnNoticeKind} from '../utils/returnNoticeBridge';
@@ -34,6 +35,8 @@ export const ReturnNoticeModal: React.FC<ReturnNoticeModalProps> = ({
 }) => {
   const {colors} = useThemeColors();
   const {t} = useTranslation();
+  // A bottom sheet that reaches behind the Android navigation bar (edge-to-edge).
+  const bottomInset = useSafeAreaInsets().bottom;
 
   // `delivered` is the floor, not a guess: an unregistered variant must still
   // produce a readable modal rather than a raw i18n key.
@@ -50,7 +53,7 @@ export const ReturnNoticeModal: React.FC<ReturnNoticeModalProps> = ({
         <View
           style={[
             styles.container,
-            {backgroundColor: colors.background.secondary},
+            {backgroundColor: colors.background.secondary, paddingBottom: Math.max(24, bottomInset + 16)},
           ]}>
           <View
             style={[

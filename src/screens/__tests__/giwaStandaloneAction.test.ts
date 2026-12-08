@@ -21,7 +21,7 @@ jest.mock('react-i18next', () => ({useTranslation: () => ({t: mockT})}));
 jest.mock('react-native-vector-icons/Feather', () => 'Feather');
 jest.mock('../../components/ProofUiIcon', () => ({ProofUiIcon: 'ProofUiIcon'}));
 jest.mock('../../context/ThemeContext', () => ({useThemeColors: () => ({mode: 'dark'})}));
-jest.mock('react-native-safe-area-context', () => ({SafeAreaView: 'SafeAreaView'}));
+jest.mock('react-native-safe-area-context', () => ({SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 jest.mock('../../components/ui', () => ({
   Button: 'Button', Card: 'Card', Divider: 'Divider', Icon: 'Icon',
   KeyboardSafeScroll: 'KeyboardSafeScroll', Select: 'Select', CircuitCard: 'CircuitCard',

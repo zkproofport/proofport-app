@@ -16,7 +16,7 @@ jest.mock('react-native', () => ({
   View: 'View', Text: 'Text', TouchableOpacity: 'TouchableOpacity', ScrollView: 'ScrollView',
   StyleSheet: {create: (value: unknown) => value, hairlineWidth: 1},
 }));
-jest.mock('react-native-safe-area-context', () => ({SafeAreaView: 'SafeAreaView'}));
+jest.mock('react-native-safe-area-context', () => ({SafeAreaView: 'SafeAreaView', useSafeAreaInsets: () => ({top: 0, bottom: 0, left: 0, right: 0})}));
 jest.mock('@react-native-clipboard/clipboard', () => ({__esModule: true, default: {setString: (...args: unknown[]) => mockCopy(...args)}}));
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
