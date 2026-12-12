@@ -9,7 +9,7 @@ request's own domain on the review screen and at the proof screen. Each
 mutation below removes one of those and asserts the named test case goes red.
 
 Guards that live in `@zkproofport-app/core` are not mutated here. Since the
-app imports the OPRF client from the installed core (0.4.0-beta.9), the key
+app imports the OPRF client from the installed core (0.4.0-beta.9 and later), the key
 hash comparison in `finalizeOprf`, the DLog challenge comparison, the subgroup
 check on the nodes' points and the name rules (length, Cc, Cf) are core's
 code inside node_modules; breaking them here would test a file the app does
@@ -77,7 +77,7 @@ MUTATIONS: list[Mutation] = [
         old="  staging: 'staging',\n  production: 'production',\n});",
         new="  staging: 'production',\n  production: 'production',\n});",
         guard=T_CORE,
-        expect_case="the app's pinned key hash is that key's hash",
+        expect_case="the app's pinned key hash for dojang_playground",
     ),
     # The transport's own checks before it returns: the combined DLog proof, one key.
     Mutation(
@@ -117,8 +117,8 @@ MUTATIONS: list[Mutation] = [
     Mutation(
         name="production-uses-the-test-network",
         path=CONFIG,
-        old="  staging: OPRF_TEST_NETWORK,\n  production: null,",
-        new="  staging: OPRF_TEST_NETWORK,\n  production: OPRF_TEST_NETWORK,",
+        old="  staging: stagingRoutes,\n  production: null,",
+        new="  staging: stagingRoutes,\n  production: stagingRoutes,",
         guard=T_RULES,
         expect_case="production has no network and no key",
     ),
@@ -141,10 +141,51 @@ MUTATIONS: list[Mutation] = [
     Mutation(
         name="hook-precheck-skips-production",
         path=DEVICE,
-        old="  oprfNetworkFor(getEnvironment());\n  pinnedOprfKeyHash(getEnvironment(), circuit);",
+        old="  oprfNetworkFor(getEnvironment(), circuit);\n  oprfProofTypeFor(getEnvironment(), circuit);\n  pinnedOprfKeyHash(getEnvironment(), circuit);",
         new="  void circuit;",
         guard=T_DEVICE,
         expect_case="production is refused for every wallet credential circuit",
+    ),
+    # Which network each circuit talks to, and what its auth map carries.
+    Mutation(
+        name="staging-circuit-routed-to-test-network",
+        path=CONFIG,
+        old="  coinbase_attestation: OPRF_STAGING_NETWORK,",
+        new="  coinbase_attestation: OPRF_TEST_NETWORK,",
+        guard=T_RULES,
+        expect_case="development and staging send coinbase_attestation to the staging network",
+    ),
+    Mutation(
+        name="dojang-routed-to-staging-network",
+        path=CONFIG,
+        old="  dojang_playground: OPRF_TEST_NETWORK,",
+        new="  dojang_playground: OPRF_STAGING_NETWORK,",
+        guard=T_RULES,
+        expect_case="keep dojang_playground on the public test network",
+    ),
+    Mutation(
+        name="staging-network-sent-an-api-key",
+        path=FLOW,
+        old="      return {proofType, ...requestAuth};",
+        new="      return {proofType, api_key: 'k', ...requestAuth};",
+        guard=T_FLOW,
+        expect_case="on the staging network sends exactly proofType",
+    ),
+    Mutation(
+        name="staging-network-not-sent-the-proof-type",
+        path=FLOW,
+        old="      return {proofType, ...requestAuth};",
+        new="      return {...requestAuth};",
+        guard=T_FLOW,
+        expect_case="on the staging network sends exactly proofType",
+    ),
+    Mutation(
+        name="routing-and-proof-type-disagreement-ignored",
+        path=FLOW,
+        old="      if (proofType === null) {",
+        new="      if (false) {",
+        guard=T_RULES,
+        expect_case="routing and the proof-type table disagreeing",
     ),
     # Deadline: a request whose signature lapsed is not sent.
     Mutation(

@@ -1,24 +1,26 @@
 /**
  * Edge-case matrix rows for what the app refuses BEFORE the wallet or the
  * nodes are asked: the request's OPRF names (src/oprf/requestNames.ts), the
- * environment / circuit / key-hash lookup (src/oprf/config.ts over core's
- * getPinnedOprfKeyHash), the deadline and typed data (installed core), points (off-curve, outside the subgroup,
+ * environment / circuit -> network / proof type / key-hash lookup
+ * (src/oprf/config.ts over core's getPinnedOprfKeyHash and getOprfProofType),
+ * the auth map each network is sent (src/oprf/flow.ts authFor), the deadline and typed data (installed core), points (off-curve, outside the subgroup,
  * identity), and the request-proof witness against the circuit's own
  * Prover.toml (circuits/oprf-request-auth, fixtures/request-auth-fixture.json).
  */
 import {ethers} from 'ethers';
 import {oprfNamesFor, IN_APP_OPRF_DOMAIN, OprfNameRefusedError, requesterDomainForDisplay} from '../requestNames';
 import {
-  OPRF_CIRCUIT_IDS, OPRF_ENVIRONMENT_OF, OPRF_NETWORKS, OprfUnavailableError, oprfNetworkFor, pinnedOprfKeyHash,
+  OPRF_CIRCUIT_IDS, OPRF_ENVIRONMENT_OF, OPRF_NETWORKS, OPRF_STAGING_NETWORK, OPRF_TEST_NETWORK, OprfUnavailableError,
+  oprfNetworkFor, oprfProofTypeFor, pinnedOprfKeyHash,
 } from '../config';
 import {
-  OPRF_KEY_HASHES, OPRF_PUBLIC_INPUT_LAYOUTS, TACEO_TESTNET_OPRF_KEY_HASH as TEST_NETWORK_OPRF_KEY_HASH, readOprfPublicInputs,
+  OPRF_KEY_HASHES, OPRF_PUBLIC_INPUT_LAYOUTS, TACEO_STAGING_OPRF_KEYS, TACEO_TESTNET_OPRF_KEY_HASH as TEST_NETWORK_OPRF_KEY_HASH, readOprfPublicInputs,
   blindOprfQuery, finalizeOprf, oprfDeadlineError, oprfRequestTypedData, verifyOprfDlogEquality, unblindOprfResponse,
 } from '@zkproofport-app/core';
 import {GENERATOR, IDENTITY} from '../curve/babyjubjub';
 import {P} from '../curve/field';
 import {expectedRequestAuthPublicInputs, requestAuthInputs, checkRequestAuthProof, REQUEST_AUTH_PROOF_BYTES} from '../requestAuth';
-import {oprfErrorCode} from '../flow';
+import {authFor, oprfErrorCode} from '../flow';
 import {oprfPrivateInputs, oprfPublicInputs, oprfScopeBytesOf} from '../circuitInputs';
 import {vectorOprf} from './helpers/oprfFixture';
 import fixture from './fixtures/request-auth-fixture.json';
@@ -103,34 +105,103 @@ describe('the OPRF names of a request', () => {
 });
 
 describe('environments, circuits and the pinned key', () => {
+  const STAGING = {
+    coinbase_attestation: 'coinbase-kyc',
+    coinbase_country_attestation: 'coinbase-country',
+    giwa_attestation: 'upbit-kyc',
+    human_passport_score: 'human-passport',
+  } as const;
+
   it('production has no network and no key: refused by name, never the test network (E3011)', () => {
     expect(OPRF_NETWORKS.production).toBeNull();
     expect(OPRF_KEY_HASHES[OPRF_ENVIRONMENT_OF.production]).toBeNull();
-    expect(() => oprfNetworkFor('production')).toThrow(OprfUnavailableError);
     for (const c of OPRF_CIRCUIT_IDS) {
-      let err: unknown;
-      try { pinnedOprfKeyHash('production', c); } catch (e) { err = e; }
-      expect(err).toBeInstanceOf(OprfUnavailableError);
-      expect((err as Error).message).toMatch(/'production' environment/);
-      expect(oprfErrorCode(err)).toBe('E3011');
+      for (const lookup of [pinnedOprfKeyHash, oprfNetworkFor, oprfProofTypeFor]) {
+        let err: unknown;
+        try { lookup('production', c); } catch (e) { err = e; }
+        expect(err).toBeInstanceOf(OprfUnavailableError);
+        expect((err as Error).message).toMatch(/'production' environment/);
+        expect(oprfErrorCode(err)).toBe('E3011');
+      }
     }
   });
 
-  it('development and staging pin the test network\'s key for every wallet credential circuit', () => {
+  it('the table covers every OPRF circuit, no more', () => {
+    for (const env of ['development', 'staging'] as const) {
+      expect(Object.keys(OPRF_NETWORKS[env]!).sort()).toEqual([...OPRF_CIRCUIT_IDS].sort());
+    }
+    expect(Object.keys(STAGING).concat('dojang_playground').sort()).toEqual([...OPRF_CIRCUIT_IDS].sort());
+  });
+
+  it.each(Object.entries(STAGING))('development and staging send %s to the staging network as %s, under its own key', (c, proofType) => {
     for (const env of ['development', 'staging']) {
-      for (const c of OPRF_CIRCUIT_IDS) expect(pinnedOprfKeyHash(env, c)).toBe(TEST_NETWORK_OPRF_KEY_HASH);
-      expect(oprfNetworkFor(env).threshold).toBe(2);
-      expect(oprfNetworkFor(env).nodes).toHaveLength(3);
+      const net = oprfNetworkFor(env, c);
+      expect(net).toBe(OPRF_STAGING_NETWORK);
+      expect(net.nodes).toEqual([
+        'https://eu.node0.test.starter.oprf.taceo.network',
+        'https://eu.node1.test.starter.oprf.taceo.network',
+        'https://eu.node2.test.starter.oprf.taceo.network',
+      ]);
+      expect(net.threshold).toBe(2);
+      expect(net.module).toBe('zkproofport');
+      expect(net.auth).toEqual({kind: 'proof-type'});
+      expect(oprfProofTypeFor(env, c)).toBe(proofType);
+      expect(pinnedOprfKeyHash(env, c)).toBe(TACEO_STAGING_OPRF_KEYS[c as keyof typeof TACEO_STAGING_OPRF_KEYS].keyHash);
+      expect(pinnedOprfKeyHash(env, c)).not.toBe(TEST_NETWORK_OPRF_KEY_HASH);
     }
   });
 
-  it.each(['prod', 'local', '', 'Production', undefined, null, 1])('an unknown environment %p throws naming it', env => {
-    expect(() => oprfNetworkFor(env)).toThrow(/Unknown environment/);
-    expect(() => pinnedOprfKeyHash(env, 'coinbase_attestation')).toThrow(/Unknown environment/);
+  it('development and staging keep dojang_playground on the public test network, with no proof type', () => {
+    for (const env of ['development', 'staging']) {
+      const net = oprfNetworkFor(env, 'dojang_playground');
+      expect(net).toBe(OPRF_TEST_NETWORK);
+      expect(net.module).toBe('basic');
+      expect(net.threshold).toBe(2);
+      expect(net.auth).toEqual({kind: 'test-api-key', apiKey: 'taceo_3ZfE55WkcNWRweh5rcfpUNpi'});
+      expect(oprfProofTypeFor(env, 'dojang_playground')).toBeNull();
+      expect(pinnedOprfKeyHash(env, 'dojang_playground')).toBe(TEST_NETWORK_OPRF_KEY_HASH);
+    }
   });
 
-  it.each(['oidc_domain_attestation', 'coinbase-kyc', 'COINBASE_ATTESTATION', '', undefined])('a circuit without an OPRF nullifier (%p) throws naming it', c => {
-    expect(() => pinnedOprfKeyHash('staging', c)).toThrow(/has no OPRF nullifier/);
+  it.each(['prod', 'local', '', 'Production', undefined, null, 1, '__proto__', 'constructor'])('an unknown environment %p throws naming it', env => {
+    expect(() => oprfNetworkFor(env, 'coinbase_attestation')).toThrow(`Unknown environment '${String(env)}'`);
+    expect(() => oprfProofTypeFor(env, 'coinbase_attestation')).toThrow(`Unknown environment '${String(env)}'`);
+    expect(() => pinnedOprfKeyHash(env, 'coinbase_attestation')).toThrow(`Unknown environment '${String(env)}'`);
+  });
+
+  it.each(['oidc_domain_attestation', 'coinbase-kyc', 'upbit-kyc', 'COINBASE_ATTESTATION', '', '__proto__', 'toString', undefined, null])('a circuit without an OPRF nullifier (%p) throws naming it', c => {
+    expect(() => pinnedOprfKeyHash('staging', c)).toThrow(`'${String(c)}' has no OPRF nullifier`);
+    expect(() => oprfNetworkFor('staging', c)).toThrow(`'${String(c)}' has no OPRF nullifier`);
+    expect(() => oprfProofTypeFor('staging', c)).toThrow(`'${String(c)}' has no OPRF nullifier`);
+  });
+});
+
+describe('the auth map each network is sent', () => {
+  const signed = {domainName: 'vote.example', scopeName: 'poll-1', deadline: 1_800_000_540, proofHex: '0x0707'};
+
+  it('the staging network gets exactly proofType and the five request-auth fields, no API key', () => {
+    const auth = authFor(OPRF_STAGING_NETWORK, 'coinbase_attestation', 'coinbase-kyc', signed);
+    expect(auth).toEqual({
+      proofType: 'coinbase-kyc', version: 'request-auth-v1', domainName: 'vote.example', scopeName: 'poll-1', deadline: 1_800_000_540, proof: '0x0707',
+    });
+    expect(Object.keys(auth)).toHaveLength(6);
+    expect('api_key' in auth).toBe(false);
+  });
+
+  it('the public test network gets the API key and the request-auth fields, no proofType', () => {
+    expect(authFor(OPRF_TEST_NETWORK, 'dojang_playground', null, signed)).toEqual({
+      api_key: 'taceo_3ZfE55WkcNWRweh5rcfpUNpi', version: 'request-auth-v1', domainName: 'vote.example', scopeName: 'poll-1', deadline: 1_800_000_540, proof: '0x0707',
+    });
+  });
+
+  it('routing and the proof-type table disagreeing is an error naming the circuit, never a request sent half-formed', () => {
+    expect(() => authFor(OPRF_STAGING_NETWORK, 'dojang_playground', null, signed)).toThrow(/dojang_playground is routed to the 'zkproofport' module, which needs a proof type/);
+    expect(() => authFor(OPRF_TEST_NETWORK, 'coinbase_attestation', 'coinbase-kyc', signed)).toThrow(/coinbase_attestation is routed to the 'basic' module, which takes no proof type, but core names 'coinbase-kyc'/);
+  });
+
+  it('an unknown auth kind is an error, not the last branch', () => {
+    const odd = {...OPRF_TEST_NETWORK, auth: {kind: 'api-key-v2'}} as unknown as typeof OPRF_TEST_NETWORK;
+    expect(() => authFor(odd, 'dojang_playground', null, signed)).toThrow(/Unknown OPRF auth kind/);
   });
 });
 

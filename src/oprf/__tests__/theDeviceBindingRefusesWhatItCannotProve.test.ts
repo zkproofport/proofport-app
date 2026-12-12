@@ -32,11 +32,19 @@ describe('a build without an OPRF network', () => {
     }
   });
 
-  it('staging and development are not', () => {
+  it('staging and development are not, for every wallet credential circuit', () => {
     for (const env of ['staging', 'development']) {
       mockEnv = env;
-      expect(() => assertOprfAvailable('giwa_attestation')).not.toThrow();
+      for (const c of ['coinbase_attestation', 'coinbase_country_attestation', 'giwa_attestation', 'dojang_playground', 'human_passport_score']) {
+        expect(() => assertOprfAvailable(c)).not.toThrow();
+      }
     }
+  });
+
+  it('a circuit without an OPRF nullifier is an error naming it', () => {
+    mockEnv = 'staging';
+    expect(() => assertOprfAvailable('oidc_domain_attestation')).toThrow(/'oidc_domain_attestation' has no OPRF nullifier/);
+    expect(() => assertOprfAvailable('coinbase-kyc')).toThrow(/'coinbase-kyc' has no OPRF nullifier/);
   });
 
   it('an unknown environment is an error naming it', () => {

@@ -152,12 +152,15 @@ describe('the codes it raises', () => {
 describe('the nullifier', () => {
   // Since 2026-11-17 the nullifier is the OPRF's (src/oprf/): query =
   // Poseidon2(DS, wallet, domain, scope), no circuit id. Two proof types are
-  // kept apart only by their KEYS; the public test network has one key for
-  // every type (src/oprf/config.ts), so there a KYC and a Country proof with
-  // the same domain and scope carry the same nullifier.
+  // kept apart only by their KEYS. Since 2026-12-12 development and staging
+  // use the staging network, which holds one key per proof type
+  // (src/oprf/config.ts), so a KYC and a Country proof with the same domain
+  // and scope carry different nullifiers.
   const {pinnedOprfKeyHash} = require('../oprf/config');
-  it('KYC and Country pin a key hash each; on the test network it is the same key', () => {
-    expect(pinnedOprfKeyHash('staging', 'coinbase_attestation')).toBe(pinnedOprfKeyHash('staging', 'coinbase_country_attestation'));
+  it('KYC and Country pin a key hash each, and they differ', () => {
+    for (const env of ['development', 'staging']) {
+      expect(pinnedOprfKeyHash(env, 'coinbase_attestation')).not.toBe(pinnedOprfKeyHash(env, 'coinbase_country_attestation'));
+    }
   });
   it('no keccak nullifier helper is left to compute one beside the OPRF', () => {
     const helpers = require('../utils/circuitHelpers');

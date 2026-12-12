@@ -10,7 +10,10 @@
  * refusal 4500 on every node (E3012), a bad proof share (E2024), another key
  * (E2024 key hash), inconsistent keys / epochs, an off-curve commitment, a
  * text frame, a repeated party id; the request-proof self-check; what the
- * nodes actually receive (auth fields, UUID v4 request id, deadline window).
+ * nodes actually receive (per circuit: the network, the module, the auth map
+ * -- exactly proofType + the five request-auth fields and no API key on the
+ * staging network, the API key and no proofType on the public test network
+ * for dojang_playground -- UUID v4 request id, deadline window).
  */
 import {ethers} from 'ethers';
 import {mockNetwork, type NodeBehaviour} from './helpers/mockNodes';
@@ -116,26 +119,51 @@ describe('a request the nodes answer', () => {
     expect(net.closed.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('sends the API key and the request-auth fields, a v4 request id, and a deadline inside the node\'s window', async () => {
-    const {p, net, d} = run(['honest', 'honest', 'honest']);
+  it.each([
+    ['coinbase_attestation', 'coinbase-kyc'],
+    ['coinbase_country_attestation', 'coinbase-country'],
+    ['giwa_attestation', 'upbit-kyc'],
+    ['human_passport_score', 'human-passport'],
+  ])('%s on the staging network sends exactly proofType %s and the five request-auth fields, no API key', async (circuit, proofType) => {
+    for (const environment of ['staging', 'development']) {
+      const {p, net, d} = run(['honest', 'honest', 'honest'], {}, {circuit, environment});
+      await p;
+      const auth = net.requests[0].auth;
+      expect([...auth.keys()].sort()).toEqual(['deadline', 'domainName', 'proof', 'proofType', 'scopeName', 'version']);
+      expect(auth.has('api_key')).toBe(false);
+      expect(auth.get('proofType')).toBe(proofType);
+      expect(auth.get('version')).toBe('request-auth-v1');
+      expect(auth.get('domainName')).toBe(names.domainName);
+      expect(auth.get('scopeName')).toBe(names.scopeName);
+      const deadline = auth.get('deadline') as number;
+      expect(deadline).toBe(NOW + OPRF_REQUEST_LIFETIME_SECONDS);
+      expect(deadline - NOW).toBeLessThanOrEqual(OPRF_MAX_VALIDITY_SECONDS);
+      expect(auth.get('proof')).toMatch(new RegExp(`^0x(07){${REQUEST_AUTH_PROOF_BYTES}}$`));
+      expect(net.requests[0].requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+      for (const r of net.requests) {
+        expect(r.url).toMatch(/^wss:\/\/eu\.node[012]\.test\.starter\.oprf\.taceo\.network\/api\/zkproofport\/oprf\?version=0\.10\.8&request_id=/);
+        expect([...r.auth.keys()].sort()).toEqual(['deadline', 'domainName', 'proof', 'proofType', 'scopeName', 'version']);
+      }
+      expect(isIdentity(net.requests[0].blindedQuery)).toBe(false);
+      // The wallet signed the EIP-712 OprfRequest of the TACEO:OPRF domain.
+      const typed = JSON.parse(d.signed[0]);
+      expect(typed.domain).toEqual({name: 'TACEO:OPRF', version: '1'});
+      expect(typed.primaryType).toBe('OprfRequest');
+      expect(typed.message).toEqual({statement: 'TACEO:OPRF Request', ...names, deadline});
+    }
+  });
+
+  it('dojang_playground stays on the public test network: the API key and the request-auth fields, no proofType', async () => {
+    const {p, net} = run(['honest', 'honest', 'honest'], {}, {circuit: 'dojang_playground'});
     await p;
     const auth = net.requests[0].auth;
+    expect([...auth.keys()].sort()).toEqual(['api_key', 'deadline', 'domainName', 'proof', 'scopeName', 'version']);
     expect(auth.get('api_key')).toBe('taceo_3ZfE55WkcNWRweh5rcfpUNpi');
+    expect(auth.has('proofType')).toBe(false);
     expect(auth.get('version')).toBe('request-auth-v1');
-    expect(auth.get('domainName')).toBe(names.domainName);
-    expect(auth.get('scopeName')).toBe(names.scopeName);
-    const deadline = auth.get('deadline') as number;
-    expect(deadline).toBe(NOW + OPRF_REQUEST_LIFETIME_SECONDS);
-    expect(deadline - NOW).toBeLessThanOrEqual(OPRF_MAX_VALIDITY_SECONDS);
-    expect(auth.get('proof')).toMatch(new RegExp(`^0x(07){${REQUEST_AUTH_PROOF_BYTES}}$`));
-    expect(net.requests[0].requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-    expect(net.requests[0].url).toMatch(/^wss:\/\/node0\.eu\.test\.oprf\.taceo\.network\/api\/basic\/oprf\?version=0\.10\.8&request_id=/);
-    expect(isIdentity(net.requests[0].blindedQuery)).toBe(false);
-    // The wallet signed the EIP-712 OprfRequest of the TACEO:OPRF domain.
-    const typed = JSON.parse(d.signed[0]);
-    expect(typed.domain).toEqual({name: 'TACEO:OPRF', version: '1'});
-    expect(typed.primaryType).toBe('OprfRequest');
-    expect(typed.message).toEqual({statement: 'TACEO:OPRF Request', ...names, deadline});
+    for (const r of net.requests) {
+      expect(r.url).toMatch(/^wss:\/\/node[012]\.eu\.test\.oprf\.taceo\.network\/api\/basic\/oprf\?version=0\.10\.8&request_id=/);
+    }
   });
 
   it('answers with one node down (2 of 3)', async () => {

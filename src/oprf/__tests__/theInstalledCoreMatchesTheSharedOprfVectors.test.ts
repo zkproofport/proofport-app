@@ -10,6 +10,7 @@ import {
   blindOprfQuery, finalizeOprf, oprfKeyHash, oprfNameError, oprfNullifier, oprfQuery, oprfRequestDigest,
   reduceOprfName, unblindOprfResponse, verifyOprfDlogEquality, OPRF_FORMAT_CHARACTERS,
   TACEO_TESTNET_OPRF_KEY_HASH as TEST_NETWORK_OPRF_KEY_HASH, TACEO_TESTNET_OPRF_PUBLIC_KEY as TEST_NETWORK_OPRF_PUBLIC_KEY,
+  TACEO_STAGING_OPRF_KEYS,
 } from '@zkproofport-app/core';
 import {pinnedOprfKeyHash} from '../config';
 
@@ -61,9 +62,10 @@ describe('the public test network', () => {
       dlogE: n.dlogE, dlogS: n.dlogS, expectedKeyHash: TEST_NETWORK_OPRF_KEY_HASH});
     expect(out.nullifier).toBe(n.nullifier);
   });
-  it('the app\'s pinned key hash is that key\'s hash', () => {
+  it('the app\'s pinned key hash for dojang_playground (the one circuit still on it) is that key\'s hash', () => {
     expect(n.keyHash).toBe(TEST_NETWORK_OPRF_KEY_HASH);
-    expect(pinnedOprfKeyHash('staging', 'coinbase_attestation')).toBe(n.keyHash);
+    expect(pinnedOprfKeyHash('staging', 'dojang_playground')).toBe(n.keyHash);
+    expect(pinnedOprfKeyHash('development', 'dojang_playground')).toBe(n.keyHash);
     expect(oprfKeyHash(TEST_NETWORK_OPRF_PUBLIC_KEY)).toBe(TEST_NETWORK_OPRF_KEY_HASH);
     expect(n.publicKey).toEqual(TEST_NETWORK_OPRF_PUBLIC_KEY);
   });
@@ -71,5 +73,13 @@ describe('the public test network', () => {
     expect(() => finalizeOprf({address: '0x' + BigInt(n.addressField).toString(16).padStart(40, '0'), domain: n.domain, scope: n.scope, beta: n.beta,
       publicKey: n.publicKey, blindedResponse: n.blindedResponse, dlogE: n.dlogE, dlogS: n.dlogS,
       expectedKeyHash: '0x' + (BigInt(TEST_NETWORK_OPRF_KEY_HASH) + 1n).toString(16).padStart(64, '0')})).toThrow(/not the pinned/);
+  });
+});
+
+describe('the staging network keys in the installed core', () => {
+  it.each(Object.entries(TACEO_STAGING_OPRF_KEYS))('%s: the app pins the hash of the recorded public key', (circuit, key) => {
+    expect(oprfKeyHash(key.publicKey)).toBe(key.keyHash);
+    expect(pinnedOprfKeyHash('staging', circuit)).toBe(key.keyHash);
+    expect(pinnedOprfKeyHash('development', circuit)).toBe(key.keyHash);
   });
 });

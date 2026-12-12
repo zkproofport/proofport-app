@@ -96,9 +96,10 @@ function coinbaseParsed(ageSeconds: number, opts: {root?: string; proofBytes?: n
   }
   const t = Math.floor(Date.now() / 1000) - ageSeconds;
   inputs[L.ATTESTED_AT] = '0x' + t.toString(16).padStart(64, '0');
-  // The OPRF key the test network answers with: the key development and
-  // staging pin. Without it core refuses the proof before the contract.
-  inputs[core.oprfLayoutOf('coinbase_attestation').keyHash] = opts.keyHash ?? core.TACEO_TESTNET_OPRF_KEY_HASH;
+  // The OPRF key development pins for Coinbase KYC (core's 'local' row, the
+  // staging network's coinbase-kyc key). Without it core refuses the proof
+  // before the contract.
+  inputs[core.oprfLayoutOf('coinbase_attestation').keyHash] = opts.keyHash ?? core.getPinnedOprfKeyHash('local', 'coinbase_attestation');
   return {proofHex: '0x' + 'ab'.repeat(opts.proofBytes ?? 10304), publicInputsHex: inputs, numPublicInputs: inputs.length};
 }
 
@@ -499,7 +500,8 @@ describe('a History proof older than the request window is asked of the contract
   it.each([
     ['another key', '0x' + '11'.repeat(32)],
     ['no key (zeros)', '0x' + '00'.repeat(32)],
-    ['the key with one bit flipped', core.TACEO_TESTNET_OPRF_KEY_HASH.replace(/1$/, '0')],
+    ['the key with one bit flipped', '0x' + (BigInt(core.getPinnedOprfKeyHash('local', 'coinbase_attestation')) ^ 1n).toString(16).padStart(64, '0')],
+    ['the public test network key (another proof type\'s network)', core.TACEO_TESTNET_OPRF_KEY_HASH],
   ])('an old Coinbase proof carrying %s is refused before the contract', async (_label, keyHash) => {
     const {r, logs, statuses} = reporter();
     await expect(verifyProofOnChainWithCore('coinbase_attestation', coinbaseParsed(3600, {keyHash}), r)).resolves.toBe(false);

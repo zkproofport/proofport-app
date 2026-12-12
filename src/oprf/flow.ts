@@ -2,8 +2,8 @@
  * One OPRF evaluation for one proof, from the request's names to the eleven
  * values the credential circuit takes.
  *
- *   names checked -> network + pinned key hash for this build -> query, beta,
- *   blinded query -> (request-auth-v1) wallet signs the EIP-712 OprfRequest,
+ *   names checked -> network, proof type and pinned key hash for this build
+ *   and circuit -> query, beta, blinded query -> wallet signs the EIP-712 OprfRequest,
  *   the app proves the request -> both rounds at the nodes -> the combined
  *   Chaum-Pedersen proof and the key hash checked -> unblinded -> nullifier
  *
@@ -26,7 +26,16 @@ import {
   reduceOprfName,
   type OprfCircuitInputs,
 } from '@zkproofport-app/core';
-import {OprfUnavailableError, oprfNetworkFor, pinnedOprfKeyHash, isOprfCircuit, OPRF_CIRCUIT_IDS, type OprfNetwork} from './config';
+import {
+  OprfUnavailableError,
+  oprfNetworkFor,
+  oprfProofTypeFor,
+  pinnedOprfKeyHash,
+  isOprfCircuit,
+  OPRF_CIRCUIT_IDS,
+  type OprfNetwork,
+} from './config';
+import type {OprfProofType} from '@zkproofport-app/core';
 import {OprfNameRefusedError, type OprfRequestNames} from './requestNames';
 import {
   REQUEST_AUTH_VERSION,
@@ -93,18 +102,47 @@ export function oprfErrorCode(e: unknown): ErrorCode | undefined {
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-function authFor(network: OprfNetwork, request?: {domainName: string; scopeName: string; deadline: number; proofHex: string}): {[k: string]: CborValue} {
-  const auth: {[k: string]: CborValue} = {};
-  if (network.auth.apiKey !== undefined) auth.api_key = network.auth.apiKey;
-  if (network.auth.kind === 'request-auth-v1') {
-    if (!request) throw new Error('request-auth-v1 needs the signed request and its proof.');
-    auth.version = REQUEST_AUTH_VERSION;
-    auth.domainName = request.domainName;
-    auth.scopeName = request.scopeName;
-    auth.deadline = request.deadline;
-    auth.proof = request.proofHex;
+interface SignedOprfRequest {
+  domainName: string;
+  scopeName: string;
+  deadline: number;
+  proofHex: string;
+}
+
+/**
+ * The `auth` map of the request, per network:
+ * - staging network: exactly proofType, version, domainName, scopeName,
+ *   deadline, proof (the node reads proofType to pick the key, then hands the
+ *   rest to the request verifier); no api_key.
+ * - public test network: api_key plus the request-auth fields; no proofType
+ *   (its `basic` module has one key).
+ * A proof type on the test network, or none on the staging network, means the
+ * app's routing and core's proof-type table disagree: an error naming both.
+ */
+export function authFor(network: OprfNetwork, circuit: string, proofType: OprfProofType | null, request: SignedOprfRequest): {[k: string]: CborValue} {
+  const requestAuth = {
+    version: REQUEST_AUTH_VERSION,
+    domainName: request.domainName,
+    scopeName: request.scopeName,
+    deadline: request.deadline,
+    proof: request.proofHex,
+  };
+  switch (network.auth.kind) {
+    case 'proof-type':
+      if (proofType === null) {
+        throw new Error(`${circuit} is routed to the '${network.module}' module, which needs a proof type, but core names none for it.`);
+      }
+      return {proofType, ...requestAuth};
+    case 'test-api-key':
+      if (proofType !== null) {
+        throw new Error(`${circuit} is routed to the '${network.module}' module, which takes no proof type, but core names '${proofType}' for it.`);
+      }
+      return {api_key: network.auth.apiKey, ...requestAuth};
+    default: {
+      const unknown: never = network.auth;
+      throw new Error(`Unknown OPRF auth kind ${JSON.stringify(unknown)}.`);
+    }
   }
-  return auth;
 }
 
 export async function obtainOprfInputs(args: OprfFlowArgs, deps: OprfFlowDeps): Promise<OprfCircuitInputs> {
@@ -113,7 +151,8 @@ export async function obtainOprfInputs(args: OprfFlowArgs, deps: OprfFlowDeps): 
     throw new OprfError('E2001', 'unknown-circuit', `'${args.circuit}' has no OPRF nullifier. Circuits that do: ${OPRF_CIRCUIT_IDS.join(', ')}.`);
   }
   // Production (no network, no key) is refused here, before the wallet is asked.
-  const network = oprfNetworkFor(args.environment);
+  const network = oprfNetworkFor(args.environment, args.circuit);
+  const proofType = oprfProofTypeFor(args.environment, args.circuit);
   const expectedKeyHash = pinnedOprfKeyHash(args.environment, args.circuit);
   try {
     oprfAddressField(args.address);
@@ -142,8 +181,8 @@ export async function obtainOprfInputs(args: OprfFlowArgs, deps: OprfFlowDeps): 
   const blinded = blindOprfQuery(query, beta);
   log(`[OPRF] ${args.circuit}: domain ${JSON.stringify(domainName)}, scope ${JSON.stringify(scopeName)}, request ${requestId}`);
 
-  let signedRequest: {domainName: string; scopeName: string; deadline: number; proofHex: string} | undefined;
-  if (network.auth.kind === 'request-auth-v1') {
+  let signedRequest: SignedOprfRequest;
+  {
     const now = deps.nowSeconds();
     const deadline = now + OPRF_REQUEST_LIFETIME_SECONDS;
     const typed = oprfRequestTypedData({domainName, scopeName, deadline, nowSeconds: now});
@@ -182,7 +221,7 @@ export async function obtainOprfInputs(args: OprfFlowArgs, deps: OprfFlowDeps): 
     clientVersion: network.clientVersion,
     requestId,
     blindedQuery: {x: BigInt(blinded.x), y: BigInt(blinded.y)},
-    auth: authFor(network, signedRequest),
+    auth: authFor(network, args.circuit, proofType, signedRequest),
     connect: deps.connect,
     roundTimeoutMs: network.roundTimeoutMs,
     log,

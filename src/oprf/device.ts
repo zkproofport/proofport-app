@@ -8,7 +8,7 @@
 import {getEnvironment} from '../config/environment';
 import type {OprfCircuitInputs} from '@zkproofport-app/core';
 import {obtainOprfInputs, oprfErrorCode, OprfError} from './flow';
-import {oprfNetworkFor, pinnedOprfKeyHash} from './config';
+import {oprfNetworkFor, oprfProofTypeFor, pinnedOprfKeyHash} from './config';
 import type {ErrorCode} from '../constants/errorCodes';
 import {REQUEST_AUTH_ABI, REQUEST_AUTH_PUBLIC_INPUTS} from './requestAuth';
 import {OPRF_PRIVATE_INPUT_NAMES} from './circuitInputs';
@@ -105,7 +105,8 @@ export async function oprfInputsForProof(args: {
  * or a circuit without an OPRF nullifier.
  */
 export function assertOprfAvailable(circuit: string): void {
-  oprfNetworkFor(getEnvironment());
+  oprfNetworkFor(getEnvironment(), circuit);
+  oprfProofTypeFor(getEnvironment(), circuit);
   pinnedOprfKeyHash(getEnvironment(), circuit);
 }
 
