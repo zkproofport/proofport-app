@@ -1,3 +1,16 @@
+# [1.10.0](https://github.com/zkproofport/proofport-app/compare/app-v1.9.0...app-v1.10.0) (2026-12-12)
+
+
+### Bug Fixes
+
+* **app:** keep bottom sheets clear of the Android navigation bar ([0402ad4](https://github.com/zkproofport/proofport-app/commit/0402ad41fcf49a634ae6654b94d9eaaf1852cec1))
+* **app:** R8 on release builds, edge-to-edge, cross-platform safe areas ([34cec74](https://github.com/zkproofport/proofport-app/commit/34cec745715dc9486a36c2abcb559e040fc9599a))
+
+
+### Features
+
+* **oprf:** staging proofs use one key per proof type on the staging network ([e70807f](https://github.com/zkproofport/proofport-app/commit/e70807f0d7ee43b751cd7e24cad0fe569ce5bad4))
+
 # [1.9.0](https://github.com/zkproofport/proofport-app/compare/app-v1.8.2...app-v1.9.0) (2026-11-27)
 
 
