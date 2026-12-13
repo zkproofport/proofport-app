@@ -7,7 +7,11 @@ import {
   createAppError,
   type AppError,
 } from '../constants/errorCodes';
-import {registerErrorHandler} from '../utils/errorBridge';
+import {
+  registerErrorHandler,
+  presentErrorWhenClear,
+  beginErrorDismissal,
+} from '../utils/errorBridge';
 
 interface ErrorContextValue {
   /** Current error to display */
@@ -32,13 +36,22 @@ export const ErrorProvider: React.FC<{children: React.ReactNode}> = ({
 }) => {
   const [error, setError] = useState<AppError | null>(null);
 
+  // The bridge, not this state, is what other code asks "is an error up?":
+  // it answers synchronously, before React has rendered anything.
   const showError = useCallback((code: string, details?: string) => {
     console.log(`[ErrorModal] ${code}: ${details || ''}`);
-    setError(createAppError(code, details));
+    const appError = createAppError(code, details);
+    presentErrorWhenClear(() => setError(appError));
   }, []);
 
+  /**
+   * The person dismissed the error. The sheet is still on screen until
+   * ErrorModal reports it gone (`finishErrorDismissal`): its `onDismiss` on
+   * iOS, the render that hides it elsewhere.
+   */
   const clearError = useCallback(() => {
     setError(null);
+    beginErrorDismissal();
   }, []);
 
   // Register handler so showGlobalError() works outside the React tree

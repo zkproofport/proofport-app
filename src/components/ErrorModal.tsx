@@ -1,8 +1,10 @@
-import React from 'react';
-import {Modal, View, Text, StyleSheet, TouchableOpacity} from 'react-native';
+import React, {useEffect, useRef} from 'react';
+import {Modal, View, Text, StyleSheet, TouchableOpacity, Platform} from 'react-native';
 import {useTranslation} from 'react-i18next';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useError} from '../context/ErrorContext';
+import {finishErrorDismissal} from '../utils/errorBridge';
+import type {AppError} from '../constants/errorCodes';
 
 export const ErrorModal: React.FC = () => {
   const {error, clearError} = useError();
@@ -11,7 +13,28 @@ export const ErrorModal: React.FC = () => {
   // bar, so its padding includes the bar (see components/ui/molecules/Select.tsx).
   const bottomInset = useSafeAreaInsets().bottom;
 
-  if (!error) return null;
+  /*
+   * ALWAYS MOUNTED; `visible` TOGGLES.
+   *
+   * It used to return null once the error cleared, so the native sheet was
+   * torn down rather than dismissed and its `onDismiss` could never fire —
+   * which is the only moment UIKit can present the next modal (the wallet
+   * picker, 2026-12-13). The last error stays as the content while it slides
+   * out, so the sheet does not go blank on its way down.
+   */
+  const lastErrorRef = useRef<AppError | null>(null);
+  if (error) lastErrorRef.current = error;
+  const shown = error ?? lastErrorRef.current;
+
+  // React Native has `onDismiss` on iOS only. Elsewhere the sheet is a dialog
+  // that is gone once the render hiding it has committed, which is this effect.
+  useEffect(() => {
+    if (!error && Platform.OS !== 'ios') finishErrorDismissal();
+  }, [error]);
+
+  if (!shown) {
+    return <Modal visible={false} transparent={true} onDismiss={finishErrorDismissal} />;
+  }
 
   /*
    * TRANSLATED BY CODE, not by the words the registry happens to hold.
@@ -22,9 +45,9 @@ export const ErrorModal: React.FC = () => {
    * as the fallback so a code added without a translation still reads as an
    * error rather than as a missing key.
    */
-  const title = t(`host.errors.${error.code}.title`, {defaultValue: error.title});
-  const description = t(`host.errors.${error.code}.description`, {
-    defaultValue: error.description,
+  const title = t(`host.errors.${shown.code}.title`, {defaultValue: shown.title});
+  const description = t(`host.errors.${shown.code}.description`, {
+    defaultValue: shown.description,
   });
 
   return (
@@ -32,6 +55,7 @@ export const ErrorModal: React.FC = () => {
       visible={!!error}
       animationType="slide"
       transparent={true}
+      onDismiss={finishErrorDismissal}
       onRequestClose={clearError}>
       <View style={styles.overlay}>
         <View style={[styles.container, {paddingBottom: Math.max(24, bottomInset + 16)}]}>
@@ -49,14 +73,14 @@ export const ErrorModal: React.FC = () => {
           <Text style={styles.description}>{description}</Text>
 
           {/* Technical Details (for developers) */}
-          {error.details && (
+          {shown.details && (
             <View style={styles.detailsBox}>
-              <Text style={styles.detailsText}>{error.details}</Text>
+              <Text style={styles.detailsText}>{shown.details}</Text>
             </View>
           )}
 
           {/* Error Code */}
-          <Text style={styles.errorCode}>{t('host.errors.codeLine', {code: error.code})}</Text>
+          <Text style={styles.errorCode}>{t('host.errors.codeLine', {code: shown.code})}</Text>
 
           {/* Dismiss Button */}
           <TouchableOpacity style={styles.button} onPress={clearError}>

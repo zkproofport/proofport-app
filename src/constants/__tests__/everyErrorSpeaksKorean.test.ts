@@ -73,8 +73,9 @@ describe('the modal asks the dictionary, not the registry', () => {
   });
 
   it('looks the message up by code', () => {
-    expect(MODAL).toContain('host.errors.${error.code}.title');
-    expect(MODAL).toContain('host.errors.${error.code}.description');
+    // `shown` is the error on screen, or the last one while it slides out.
+    expect(MODAL).toContain('host.errors.${shown.code}.title');
+    expect(MODAL).toContain('host.errors.${shown.code}.description');
   });
 
   it('does not render the registry English straight onto the screen', () => {
@@ -83,8 +84,9 @@ describe('the modal asks the dictionary, not the registry', () => {
      * printing `error.title` somewhere would leave English on the screen, and
      * the lookup test above would still pass.
      */
-    expect(MODAL).not.toMatch(/\{\s*error\.title\s*\}/);
-    expect(MODAL).not.toMatch(/\{\s*error\.description\s*\}/);
+    // Any variable holding the error (`error`, `shown`), never the stylesheet.
+    expect(MODAL).not.toMatch(/\{\s*(?!styles\.)\w+\.title\s*\}/);
+    expect(MODAL).not.toMatch(/\{\s*(?!styles\.)\w+\.description\s*\}/);
   });
 
   it('the code line and the dismiss button are translated too', () => {

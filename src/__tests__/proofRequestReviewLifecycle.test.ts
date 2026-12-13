@@ -51,7 +51,10 @@ jest.mock('@react-navigation/native', () => {
     }),
   };
 });
-jest.mock('@reown/appkit-react-native', () => ({AppKitProvider: 'AppKitProvider', AppKit: () => null}));
+let mockPickerOpen = false;
+jest.mock('@reown/appkit-react-native', () => ({
+  AppKitProvider: 'AppKitProvider', AppKit: () => null, useAppKitState: () => ({isOpen: mockPickerOpen}),
+}));
 jest.mock('../config', () => ({appKit: {}}));
 jest.mock('../screens', () => ({LoadingScreen: (props: any) => {mockReady = props.onReady; return null;}}));
 jest.mock('../navigation', () => ({TabNavigator: () => null}));
@@ -77,7 +80,12 @@ jest.mock('../context', () => ({
 }));
 jest.mock('../utils/interruptedProof', () => ({reportInterruptedProof: async () => false}));
 jest.mock('../utils/circuitDownload', () => ({ensureCircuitDirectory: async () => {}}));
-jest.mock('../utils/errorBridge', () => ({showGlobalError: (...args: unknown[]) => mockError(...args)}));
+// The real bridge (it orders the root modals); only the call that would raise
+// an error from App is recorded instead of shown.
+jest.mock('../utils/errorBridge', () => ({
+  ...jest.requireActual('../utils/errorBridge'),
+  showGlobalError: (...args: unknown[]) => mockError(...args),
+}));
 jest.mock('../utils/deepLinkBridge', () => ({registerDeepLinkHandler: (handler: typeof mockHandler) => {mockHandler = handler;}}));
 jest.mock('../hooks', () => ({useAppStateReset: ({onReset}: {onReset: () => void}) => {mockReset = onReset;}}));
 // The version check, driven per test: 'allowed' unless a case says otherwise.
@@ -116,6 +124,9 @@ jest.mock('../utils/deeplink', () => ({
 
 import App from '../../App';
 import {resetRelayAnswersForTests} from '../utils/relayAnswer';
+import {
+  beginErrorDismissal, finishErrorDismissal, isErrorShowing, presentErrorWhenClear, resetErrorBridge, rootModalsUp,
+} from '../utils/errorBridge';
 import {clearActiveProofRequest, getActiveProofRequest} from '../stores/activeProofRequestStore';
 import {showReturnNotice, resetReturnNoticeHandler} from '../utils/returnNoticeBridge';
 import {
@@ -145,6 +156,8 @@ beforeEach(async () => {
   (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
   jest.clearAllMocks();
   mockHoldReviewDismissal = false;
+  mockPickerOpen = false;
+  resetErrorBridge();
   (Platform as {OS: string}).OS = 'ios';
   resetReturnNoticeHandler();
   clearActiveProofRequest();
@@ -916,5 +929,123 @@ describe('below the minimum version', () => {
     await ready();
     expect(mockDispatch).not.toHaveBeenCalled();
     expect(JSON.stringify(tree.toJSON())).not.toContain('AppKitProvider');
+  });
+});
+
+describe('the review and the return notice take turns with the ErrorModal', () => {
+  // 2026-12-13: a failed attempt showed its error and, in the same tick,
+  // presented the review held during the attempt (failAttempt ->
+  // markGenerationScreenIdle -> showPendingReview). UIKit presents one native
+  // modal at a time. The real error bridge runs here; an error is raised the
+  // way ErrorContext raises one, and dismissed the way ErrorModal reports it.
+  //
+  // EDGE-CASE MATRIX -> coverage
+  //   race      -> error + attempt end in one tick; a link arriving under an
+  //                error (and a second one: one review, the newest); an error
+  //                under the review / under the notice; a notice under an error
+  //   platform  -> iOS waits for onDismiss; Android's hide is the dismissal
+  //   external  -> the update screen unmounting the review releases its slot
+  //   integrity -> the held error is shown once; the review claims one slot
+  //   N/A       -> hostile / UTF-8 / large / authz: no input at this boundary
+  const shown: string[] = [];
+  const raise = (code: string) => presentErrorWhenClear(() => shown.push(code));
+  const dismissError = () => act(async () => {beginErrorDismissal(); finishErrorDismissal();});
+  const notice = () => tree.root.findByType('Modal' as never);
+  beforeEach(() => {shown.length = 0;});
+
+  it('THE DEFECT: an error raised as the attempt ends holds the review until the error has gone', async () => {
+    await ready();
+    const first = request('giwa_attestation', 'first');
+    await receive(first);
+    await act(async () => {mockModal.onAccept(first);});
+    const screen = {};
+    claimGenerationScreen(screen, true);
+    await proofStackState([{name: 'CircuitSelection'}, {name: 'ProofGeneration', params: {proofRequest: first}}]);
+    const next = request('giwa_attestation', 'next');
+    await receive(next);
+    // failAttempt: the error first, then the attempt is marked idle.
+    await act(async () => {raise('E2005'); markGenerationScreenIdle();});
+    expect(shown).toEqual(['E2005']);
+    expect(mockModal.visible).toBe(false);
+    await dismissError();
+    expect(mockModal.visible).toBe(true);
+    expect(mockModal.request).toBe(next);
+  });
+
+  it('a link arriving under an error opens its review after the error, once, newest first', async () => {
+    await ready();
+    raise('E2014');
+    await receive(request('giwa_attestation', 'one'));
+    const newest = request('giwa_attestation', 'two');
+    await receive(newest);
+    expect(mockModal.visible).toBe(false);
+    await dismissError();
+    expect(mockModal.visible).toBe(true);
+    expect(mockModal.request).toBe(newest);
+    expect(rootModalsUp()).toEqual(['review']);
+  });
+
+  it('an error raised while the review is up is held until the review has dismissed (iOS)', async () => {
+    await ready();
+    mockHoldReviewDismissal = true;
+    await receive(request());
+    expect(mockModal.visible).toBe(true);
+    raise('E1006');
+    expect(shown).toEqual([]);
+    expect(isErrorShowing()).toBe(true);
+    await act(async () => {await mockModal.onReject();});
+    expect(mockModal.visible).toBe(false);
+    expect(shown).toEqual([]);
+    await act(async () => mockModal.onDismiss());
+    expect(shown).toEqual(['E1006']);
+  });
+
+  it('on Android the review\'s hide is its dismissal, and the held error shows then', async () => {
+    (Platform as {OS: string}).OS = 'android';
+    await ready();
+    mockHoldReviewDismissal = true;
+    await receive(request());
+    raise('E1006');
+    await act(async () => {await mockModal.onReject();});
+    expect(shown).toEqual(['E1006']);
+  });
+
+  it('a return notice raised under an error waits for the error to go', async () => {
+    await ready();
+    raise('E2005');
+    await act(async () => showReturnNotice('declined'));
+    expect(notice().props.visible).toBe(false);
+    await dismissError();
+    expect(notice().props.visible).toBe(true);
+  });
+
+  it('an error raised while the notice is up waits for the notice to dismiss', async () => {
+    await ready();
+    await act(async () => showReturnNotice('delivered'));
+    raise('E5001');
+    expect(shown).toEqual([]);
+    await act(async () => notice().props.onRequestClose());
+    expect(shown).toEqual([]);
+    await act(async () => notice().props.onDismiss());
+    expect(shown).toEqual(['E5001']);
+  });
+
+  it('the update screen unmounting the review releases it, so a held error shows', async () => {
+    const RULE = {platform: 'ios', minimum: '9.0.0', storeUrl: 'https://apps.apple.com/app/id6803903114', message: {}};
+    await ready();
+    await receive(request('giwa_attestation', 'waiting'));
+    raise('E1003');
+    expect(shown).toEqual([]);
+    await act(async () => mockSetUpdateState?.({status: 'blocked', rule: RULE}));
+    expect(shown).toEqual(['E1003']);
+  });
+
+  it('the wallet picker is reported from inside AppKitProvider', async () => {
+    await ready();
+    mockPickerOpen = true;
+    await act(async () => tree.update(React.createElement(App)));
+    expect(rootModalsUp()).toContain('picker');
+    raise('E1003');
+    expect(shown).toEqual([]);
   });
 });

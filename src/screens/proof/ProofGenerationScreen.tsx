@@ -1250,13 +1250,14 @@ export const ProofGenerationScreen: React.FC = () => {
           let code: ErrorCode = 'E3002';
           if (e instanceof AttestationNotLiveError) code = e.code;
           else if (noIssuance) code = 'E2007';
-          if (noIssuance) await recordLookupFailure(configName, walletAddress);
           addLog(details);
+          // The error first; the picker waits for it (useCircuitWalletGate).
           failAttempt({
             code,
             error: details,
             inline: `[${code}] ${t(`host.errors.${code}.description`, {defaultValue: ErrorCodes[code].description})}`,
           });
+          if (noIssuance) await recordLookupFailure(configName, walletAddress);
           return;
         }
 
@@ -1350,6 +1351,7 @@ export const ProofGenerationScreen: React.FC = () => {
           // and the person picks another chain. Only no score on any chain is
           // an answer about the wallet. A lookup that did not finish is
           // neither, and must not read as "you have none".
+          let noScoreAnywhere = false;
           if (code === 'E2021' || code === 'E2022') {
             const known = passportStatesRef.current;
             const states = known && sameWallet(known.account, walletAddress)
@@ -1371,13 +1373,15 @@ export const ProofGenerationScreen: React.FC = () => {
               openPassportPicker(walletAddress, minScoreUnits, {states, lastRefused: chainId});
               return;
             }
-            if (passportNoScoreAnywhere(states, refused)) await recordLookupFailure(configName, walletAddress);
+            noScoreAnywhere = passportNoScoreAnywhere(states, refused);
           }
+          // The error first; the picker waits for it (useCircuitWalletGate).
           failAttempt({
             code,
             error: details,
             inline: `[${code}] ${t(`host.errors.${code}.description`, {defaultValue: ErrorCodes[code].description})}`,
           });
+          if (noScoreAnywhere) await recordLookupFailure(configName, walletAddress);
           return;
         }
 
@@ -1419,14 +1423,15 @@ export const ProofGenerationScreen: React.FC = () => {
         ? findGiwaAttestationTransaction(walletAddress, addLog)
         : findAttestationTransaction(walletAddress, addLog, selector));
       if (!txResult) {
-        await recordLookupFailure(configName, walletAddress);
         const msg = isGiwa
           ? `No GIWA attestation for ${walletAddress.slice(0, 10)}… — pick another wallet.`
           : isCountry
           ? `No country attestation for ${walletAddress.slice(0, 10)}… — pick another wallet.`
           : `No attestation for ${walletAddress.slice(0, 10)}… — pick another wallet.`;
         addLog(msg);
+        // The error first; the picker waits for it (useCircuitWalletGate).
         failAttempt({code: 'E2005', error: msg});
+        await recordLookupFailure(configName, walletAddress);
         return;
       }
 

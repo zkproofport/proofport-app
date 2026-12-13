@@ -238,6 +238,13 @@ afterEach(() => {
   for (const body of mockPost.mock.calls.map(call => call[0] as {error?: unknown})) {
     if (typeof body.error === 'string') expect([body.error, namesAService(body.error)]).toEqual([body.error, false]);
   }
+  // A failed lookup shows its error BEFORE asking the gate for a new picker:
+  // the picker waits for that error to be dismissed (two native modals at
+  // once froze the app, 2026-12-13; aFailedLookupOpensThePickerAfterTheError).
+  const lookupFailed = mockRecordLookupFailure.mock.invocationCallOrder[0];
+  if (lookupFailed !== undefined) {
+    expect(mockShowError.mock.invocationCallOrder.some(at => at < lookupFailed)).toBe(true);
+  }
   if (tree) act(() => tree!.unmount());
   jest.useRealTimers();
   errors.mockRestore();

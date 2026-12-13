@@ -25,6 +25,16 @@
  *   recorded as the binding for the circuit group. On attestation-lookup
  *   failure the caller invokes `recordLookupFailure`, which clears the
  *   binding and re-opens the picker.
+ *
+ * The picker is a native modal, and so is the ErrorModal. UIKit presents one
+ * at a time: asked for a second while the first is up, it refuses, and on
+ * 2026-12-13 that refusal left the app taking no touches. So every picker this
+ * gate opens waits until no error is on screen (`afterErrorDismissed`), and a
+ * caller reporting a failed lookup shows its error FIRST, then calls
+ * `recordLookupFailure`: the person reads why, taps OK, and only then does the
+ * picker open. The other direction holds too: an error raised while the
+ * picker is up waits until it has gone (`expectWalletPicker` here,
+ * `WalletPickerPresence` for AppKit's own state).
  */
 import {useCallback, useRef, useState, useEffect} from 'react';
 import {
@@ -34,6 +44,7 @@ import {
 } from '../stores';
 import {walletGroupKey} from '../stores/circuitWalletStore';
 import type {CircuitName} from '../config';
+import {afterErrorDismissed, expectWalletPicker, walletPickerDidNotOpen} from '../utils/errorBridge';
 
 export interface CircuitWalletGate {
   /**
@@ -50,7 +61,8 @@ export interface CircuitWalletGate {
     circuitDisplayName: string,
   ) => Promise<{address: string} | 'pending' | 'cancelled'>;
 
-  /** Mark a failed attestation lookup: drop binding, kick off a new picker.
+  /** Mark a failed attestation lookup: drop the session, and open a new picker
+   *  once the error explaining why has been dismissed (show it BEFORE calling).
    *  `address` is the wallet that just failed — passing it lets the gate
    *  short-circuit an auto-retry if the user re-picks the same wallet
    *  (otherwise the search would loop forever for users with only one
@@ -96,6 +108,25 @@ export function useCircuitWalletGate(args: Args): CircuitWalletGate & {
     postPickerRef.current = on;
     setPostPickerVisible(on);
   }, []);
+
+  // Opens the picker once no error is on screen (now, when none is). Not
+  // awaited: the attempt must not stay locked while the person reads an error.
+  // The picker's slot is claimed in the same step, so an error raised before
+  // AppKit reports it open already waits for it.
+  const openPicker = useCallback(() => {
+    const report = (e: unknown) => {
+      walletPickerDidNotOpen();
+      log(`[Gate] connect error: ${e instanceof Error ? e.message : e}`);
+    };
+    afterErrorDismissed(() => {
+      expectWalletPicker();
+      try {
+        Promise.resolve(connectWallet()).catch(report);
+      } catch (e) {
+        report(e);
+      }
+    });
+  }, [connectWallet, log]);
 
   const consumePostPickerLatch = useCallback((): boolean => {
     const prev = postPickerRef.current;
@@ -159,11 +190,7 @@ export function useCircuitWalletGate(args: Args): CircuitWalletGate & {
           log(`[Gate] No binding for ${circuit} and no wallet — opening picker.`);
         }
         setPostPicker(true);
-        try {
-          await connectWallet();
-        } catch (e) {
-          log(`[Gate] connect error: ${e instanceof Error ? e.message : e}`);
-        }
+        openPicker();
         return 'pending';
       }
 
@@ -171,9 +198,7 @@ export function useCircuitWalletGate(args: Args): CircuitWalletGate & {
       if (C && !W) {
         log(`[Gate] Cached wallet ${C.address} for ${circuit} not connected — opening picker.`);
         setPostPicker(true);
-        try {
-          await connectWallet();
-        } catch {}
+        openPicker();
         return 'pending';
       }
 
@@ -184,9 +209,7 @@ export function useCircuitWalletGate(args: Args): CircuitWalletGate & {
           await disconnectWallet();
         } catch {}
         setPostPicker(true);
-        try {
-          await connectWallet();
-        } catch {}
+        openPicker();
         return 'pending';
       }
 
@@ -209,7 +232,7 @@ export function useCircuitWalletGate(args: Args): CircuitWalletGate & {
       log('[Gate] Unreachable state.');
       return 'cancelled';
     },
-    [account, connectWallet, disconnectWallet, log, consumePostPickerLatch, setPostPicker],
+    [account, openPicker, disconnectWallet, log, consumePostPickerLatch, setPostPicker],
   );
 
   const recordLookupFailure = useCallback(
@@ -217,7 +240,7 @@ export function useCircuitWalletGate(args: Args): CircuitWalletGate & {
       log(
         `[Gate] Lookup failed for ${circuit}${
           address ? ` (${address})` : ''
-        } — keeping binding; opening picker so user can pick a different wallet.`,
+        } — keeping binding; opening picker (after the error is dismissed) so user can pick a different wallet.`,
       );
       const key = walletGroupKey(circuit);
       if (address) {
@@ -238,11 +261,10 @@ export function useCircuitWalletGate(args: Args): CircuitWalletGate & {
       try {
         await disconnectWallet();
       } catch {}
-      try {
-        await connectWallet();
-      } catch {}
+      // After the error the caller has just shown, never beside it.
+      openPicker();
     },
-    [log, disconnectWallet, connectWallet, setPostPicker],
+    [log, disconnectWallet, openPicker, setPostPicker],
   );
 
   const wasFailedAddress = useCallback(

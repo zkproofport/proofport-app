@@ -28,7 +28,10 @@ import {TabNavigator} from './src/navigation';
 import type {TabParamList} from './src/navigation/types';
 import {ProofRequestModal, ErrorModal, ReturnNoticeModal} from './src/components';
 import {DeepLinkProvider, ErrorProvider, ThemeProvider} from './src/context';
-import {showGlobalError} from './src/utils/errorBridge';
+import {
+  afterErrorDismissed, claimRootModal, isErrorShowing, releaseRootModal, showGlobalError,
+} from './src/utils/errorBridge';
+import {WalletPickerPresence} from './src/components/WalletPickerPresence';
 import {
   parseProofRequestUrl,
   validateProofRequest,
@@ -95,7 +98,12 @@ const App: React.FC = () => {
   const [returnNotice, setReturnNotice] = useState<{kind: ReturnNoticeKind; visible: boolean} | null>(null);
   // UIKit cannot present a sibling native Modal until the previous one has
   // actually dismissed. False React visibility alone is not that boundary.
+  // `modalOwner` orders the review and the notice; the error bridge keeps the
+  // ErrorModal (and the wallet picker) out of their way: each is presented
+  // only through `afterErrorDismissed` and claims its slot there, and releases
+  // it when it has gone, which is when an error raised meanwhile is shown.
   const modalOwner = useRef<'review' | 'reviewClosing' | 'notice' | 'noticeClosing' | null>(null);
+  const reviewWaitsForError = useRef(false);
   const queuedReturnNotice = useRef<ReturnNoticeKind | null>(null);
   const returnAfterDismissal = useRef<(() => Promise<void>) | null>(null);
   const pendingRequestRef = useRef<ProofRequest | null>(null);
@@ -145,16 +153,39 @@ const App: React.FC = () => {
     queuedReturnNotice.current = null;
     if (modalOwner.current === 'notice') {
       modalOwner.current = Platform.OS === 'ios' ? 'noticeClosing' : null;
+      if (modalOwner.current === null) releaseRootModal('notice');
       setReturnNotice(notice => notice && {...notice, visible: false});
     }
     if (modalOwner.current === 'noticeClosing' || modalOwner.current === 'reviewClosing') return;
+    // An error on screen, or one held for the notice above, is read first:
+    // presented beside it, UIKit refuses one of the two (2026-12-13).
+    if (modalOwner.current !== 'review' && isErrorShowing()) {
+      if (reviewWaitsForError.current) return;
+      reviewWaitsForError.current = true;
+      afterErrorDismissed(() => {
+        reviewWaitsForError.current = false;
+        showPendingReview();
+      });
+      return;
+    }
     modalOwner.current = 'review';
+    claimRootModal('review');
     setShowRequestModal(true);
+  }, []);
+
+  // The review and the notice were unmounted (loading or update screen): neither
+  // will report a dismissal, and an error must not wait for them.
+  const forgetUnmountedModals = useCallback(() => {
+    modalOwner.current = null;
+    releaseRootModal('review');
+    releaseRootModal('notice');
   }, []);
 
   const closeReview = useCallback(() => {
     if (modalOwner.current === 'review') {
       modalOwner.current = Platform.OS === 'ios' ? 'reviewClosing' : null;
+      // React Native exposes onDismiss only on iOS; Android's hide is the dismissal.
+      if (modalOwner.current === null) releaseRootModal('review');
     }
     setShowRequestModal(false);
   }, []);
@@ -167,7 +198,12 @@ const App: React.FC = () => {
       return;
     }
     if (modalOwner.current === 'review') return;
+    if (modalOwner.current !== 'notice' && isErrorShowing()) {
+      afterErrorDismissed(() => presentReturnNotice(kind));
+      return;
+    }
     modalOwner.current = 'notice';
+    claimRootModal('notice');
     setReturnNotice({kind, visible: true});
   }, []);
 
@@ -176,6 +212,8 @@ const App: React.FC = () => {
   const handleReviewDismissed = useCallback(() => {
     if (modalOwner.current !== 'reviewClosing') return;
     modalOwner.current = null;
+    // First: an error held for the review is shown now, ahead of what follows.
+    releaseRootModal('review');
     showPendingReview();
     const notice = queuedReturnNotice.current;
     queuedReturnNotice.current = null;
@@ -193,6 +231,7 @@ const App: React.FC = () => {
   const handleNoticeDismissed = useCallback(() => {
     if (modalOwner.current !== 'noticeClosing') return;
     modalOwner.current = null;
+    releaseRootModal('notice');
     setReturnNotice(null);
     showPendingReview();
     const notice = queuedReturnNotice.current;
@@ -246,12 +285,12 @@ const App: React.FC = () => {
     pendingRequestRef.current = null;
     setPendingRequest(null);
     closeReview();
-    if (isLoading) modalOwner.current = null;
+    if (isLoading) forgetUnmountedModals();
     queuedReturnNotice.current = null;
     returnAfterDismissal.current = null;
     activeRequestId.current = null;
     clearActiveProofRequest();
-  }, [closeReview, isLoading]);
+  }, [closeReview, isLoading, forgetUnmountedModals]);
 
   // Auto-reset when app returns from background after 10 minutes
   useAppStateReset({onReset: handleAppReset});
@@ -590,6 +629,7 @@ const App: React.FC = () => {
   const blocked = forceUpdate.status === 'blocked';
   useEffect(() => {
     if (!blocked) return;
+    forgetUnmountedModals();
     const waiting = pendingRequestRef.current;
     if (!waiting) return;
     pendingRequestRef.current = null;
@@ -597,7 +637,7 @@ const App: React.FC = () => {
     setPendingRequest(null);
     setShowRequestModal(false);
     answerRelayRequest(waiting, UPDATE_REQUIRED_ANSWER).catch(logAnswerFailure);
-  }, [blocked]);
+  }, [blocked, forgetUnmountedModals]);
 
   if (forceUpdate.status === 'blocked') {
     return (
@@ -635,6 +675,7 @@ const App: React.FC = () => {
     <AppKitProvider instance={appKit}>
       {inner}
       <AppKit />
+      <WalletPickerPresence />
       <ProofRequestModal
         visible={showRequestModal}
         request={pendingRequest}
