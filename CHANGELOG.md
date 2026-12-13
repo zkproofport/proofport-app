@@ -1,3 +1,10 @@
+## [1.10.1](https://github.com/zkproofport/proofport-app/compare/app-v1.10.0...app-v1.10.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **app:** one native modal at a time; picker and review wait for the error ([515543d](https://github.com/zkproofport/proofport-app/commit/515543d1653b96779934a42f7a352c19eafcfd38))
+
 # [1.10.0](https://github.com/zkproofport/proofport-app/compare/app-v1.9.0...app-v1.10.0) (2026-12-12)
 
 
