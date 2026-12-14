@@ -128,7 +128,7 @@
     "node": ">=20"
   },
   "overrides": {
-    "@walletconnect/core": "2.23.1",
-    "@walletconnect/universal-provider": "2.23.1"
+    "@walletconnect/core": "2.23.10",
+    "@walletconnect/universal-provider": "2.23.10"
   }
 }
