@@ -1,3 +1,10 @@
+## [1.10.2](https://github.com/zkproofport/proofport-app/compare/app-v1.10.1...app-v1.10.2) (2026-12-14)
+
+
+### Bug Fixes
+
+* **app:** WalletConnect core 2.23.10 so a stalled relay socket recovers ([837239b](https://github.com/zkproofport/proofport-app/commit/837239bb2c3b2a1b9a854de7e8abdddf84fa713a))
+
 ## [1.10.1](https://github.com/zkproofport/proofport-app/compare/app-v1.10.0...app-v1.10.1) (2026-12-13)
 
 
