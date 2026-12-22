@@ -1,3 +1,10 @@
+## [1.10.3](https://github.com/zkproofport/proofport-app/compare/app-v1.10.2...app-v1.10.3) (2026-12-22)
+
+
+### Bug Fixes
+
+* **app:** reconnect a wallet that cannot sign, and cut the OPRF wait ([7790ea1](https://github.com/zkproofport/proofport-app/commit/7790ea1e045c46a50004c66e1aaa447ba0bd89b8))
+
 ## [1.10.2](https://github.com/zkproofport/proofport-app/compare/app-v1.10.1...app-v1.10.2) (2026-12-14)
 
 
