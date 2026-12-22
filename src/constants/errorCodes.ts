@@ -355,6 +355,12 @@ export const ErrorCodes = {
     description:
       'The wallet did not let go of the session. Disconnecting from inside the wallet app usually clears it.',
   },
+  E4005: {
+    code: 'E4005',
+    title: 'Connect Your Wallet Again',
+    description:
+      'The wallet needs a new connection before it can sign. Tap OK, then choose your wallet; the proof continues by itself.',
+  },
 
   // Storage errors
   E5001: {

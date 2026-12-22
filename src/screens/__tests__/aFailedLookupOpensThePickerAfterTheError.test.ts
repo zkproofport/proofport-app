@@ -25,13 +25,19 @@
  *                 another qualifies) opens no picker at all
  *   integrity  -> the post-picker latch survives the reordering: picking
  *                 another wallet after the dismissal retries with that wallet
+ *   reconnect  -> a session that cannot sign (E4005, 2026-12-22) shows the
+ *                 error, drops the session, opens the picker, and the SAME
+ *                 wallet connecting again starts the proof again; twice in a
+ *                 row works; a real decline drops nothing
+ *   button     -> after the first binding a failed attempt offers Retry, not
+ *                 Connect wallet for the wallet already connected
  *   hostile / UTF-8 / large / authz -> N/A: no input of the person's here
  */
 import React from 'react';
 import {act, create, type ReactTestRenderer} from 'react-test-renderer';
 import type {ProofStackParamList} from '../../navigation/types';
 
-type Step = {id: string; label: string; status: string; detail?: string};
+type Step = {id: string; label: string; status: string; detail?: string; code?: string};
 
 const mockPlatform: {OS: 'ios' | 'android'} = {OS: 'ios'};
 const mockGenerate = jest.fn();
@@ -48,7 +54,9 @@ const mockT = (key: string, opts?: {defaultValue?: string}) => opts?.defaultValu
 const ACCOUNT = '0xdb78799b00000000000000000000000000000001';
 const OTHER = '0x3333333333333333333333333333333333333333';
 let mockAccount: string | null = ACCOUNT;
-const mockSteps: Step[] = [];
+/** The wallet stored for the circuit's group. */
+let mockBound: string | null = ACCOUNT;
+let mockSteps: Step[] = [];
 const mockRoute: {params: ProofStackParamList['ProofGeneration']} = {params: {circuitId: 'coinbase_attestation'}};
 /** What happened, in order: the error appearing and the picker opening. */
 const mockOrder: string[] = [];
@@ -117,12 +125,12 @@ jest.mock('../../stores', () => ({
   settingsStore: {get: async () => ({autoSaveProofs: false})},
   proofHistoryStore: {add: jest.fn().mockResolvedValue({id: 'h'}), update: jest.fn().mockResolvedValue(undefined)},
   // The connected wallet is the one bound to the circuit: the gate proceeds.
-  getCircuitWalletEntry: async () => ({address: ACCOUNT, expired: false}),
-  setCircuitWallet: async () => undefined,
+  getCircuitWalletEntry: async () => (mockBound ? {address: mockBound, expired: false} : null),
+  setCircuitWallet: async (_key: string, address: string) => { mockBound = address; },
   clearCircuitWallet: async () => undefined,
 }));
 jest.mock('../../stores/circuitWalletStore', () => ({
-  getCircuitWallet: async () => ACCOUNT, walletGroupKey: (c: string) => `group:${c}`,
+  getCircuitWallet: async () => mockBound, walletGroupKey: (c: string) => `group:${c}`,
 }));
 jest.mock('../../config', () => ({
   canonicalCircuitId: jest.requireActual('../../config/circuitIds').canonicalCircuitId,
@@ -136,7 +144,7 @@ jest.mock('../../oidc/oidcAppSigner', () => ({prepareOidcAppSigner: jest.fn()}))
 import {ProofGenerationScreen} from '../proof/ProofGenerationScreen';
 import {ErrorProvider} from '../../context/ErrorContext';
 import {ErrorModal} from '../../components/ErrorModal';
-import {resetErrorBridge} from '../../utils/errorBridge';
+import {resetErrorBridge, walletPickerOpenChanged} from '../../utils/errorBridge';
 import {clearActiveProofRequest} from '../../stores/activeProofRequestStore';
 import {resetRelayAnswersForTests} from '../../utils/relayAnswer';
 
@@ -156,6 +164,8 @@ beforeEach(() => {
   mockConnect.mockImplementation(async () => {
     mockOrder.push(errorVisible() ? 'picker OVER the error' : 'picker');
   });
+  mockSteps = [];
+  mockBound = ACCOUNT;
   mockAccount = ACCOUNT;
   mockDisconnect.mockImplementation(async () => {
     mockAccount = null;
@@ -309,4 +319,74 @@ it('the post-picker retry still runs: another wallet picked after the dismissal 
   await act(async () => {await jest.advanceTimersByTimeAsync(400);});
   expect(mockFindAttestation).toHaveBeenCalledTimes(2);
   expect(mockFindAttestation).toHaveBeenLastCalledWith(OTHER, expect.any(Function));
+});
+
+describe('a wallet session that cannot sign', () => {
+  const buttonTitles = () => tree!.root.findAllByType('Button' as never).map(b => b.props.title);
+  async function failSigning(step: Partial<Step>) {
+    mockSteps = [{id: 'sign', label: 'Sign', status: 'error', ...step}];
+    await rerender();
+  }
+  async function reconnect(address: string) {
+    await rerender();
+    await tapOk();
+    await nativeDismissed();
+    // What WalletPickerPresence reports: the picker came up, then closed.
+    await act(async () => {
+      walletPickerOpenChanged(true);
+      walletPickerOpenChanged(false);
+      await jest.advanceTimersByTimeAsync(2000);
+    });
+    mockAccount = address;
+    mockSteps = [];
+    await rerender();
+    await act(async () => {await jest.advanceTimersByTimeAsync(400);});
+  }
+  beforeEach(() => {
+    mockFindAttestation.mockResolvedValue({rawTransaction: '0x02', attestation: {id: '0xa1'}});
+  });
+
+  it('shows E4005, then reconnects and starts again with the same wallet, as often as needed', async () => {
+    await mount('coinbase_attestation');
+    await start();
+    expect(mockGenerate).toHaveBeenCalledTimes(1);
+    for (let round = 1; round <= 2; round++) {
+      await failSigning({code: 'E4005', detail: 'The network was added'});
+      expect(errorVisible()).toBe(true);
+      expect(mockDisconnect).toHaveBeenCalledTimes(round);
+      expect(mockConnect).toHaveBeenCalledTimes(round - 1);
+      await reconnect(ACCOUNT);
+      expect(mockConnect).toHaveBeenCalledTimes(round);
+      expect(mockGenerate).toHaveBeenCalledTimes(round + 1);
+      expect(mockGenerate.mock.calls[round][0]).toMatchObject({userAddress: ACCOUNT});
+    }
+    expect(mockOrder).toEqual(['picker', 'picker']);
+  });
+
+  it('a declined signature keeps the session and shows the translated line', async () => {
+    await mount('coinbase_attestation');
+    await start();
+    await failSigning({detail: 'Signature rejected in the wallet: User rejected. (code 4001)'});
+    const texts = tree!.root.findAllByType('Text' as never).map(n => [n.props.children].flat().join(''));
+    expect(texts).toContain('host.proof.generation.walletDeclined');
+    expect(texts.join(' ')).not.toContain('User rejected');
+    expect(mockDisconnect).not.toHaveBeenCalled();
+    expect(errorVisible()).toBe(false);
+  });
+
+  it('after the first binding, a failed attempt offers Retry for the wallet already connected', async () => {
+    mockBound = null;
+    mockAccount = null;
+    await mount('coinbase_attestation');
+    expect(buttonTitles()).toContain('host.proof.generation.connectWallet');
+    await start();
+    mockAccount = ACCOUNT;
+    await rerender();
+    await act(async () => {await jest.advanceTimersByTimeAsync(400);});
+    expect(mockGenerate).toHaveBeenCalledTimes(1);
+    await failSigning({detail: 'Signature failed: timeout'});
+    await act(async () => {await jest.advanceTimersByTimeAsync(10);});
+    expect(buttonTitles()).toContain('host.proof.generation.retryButton');
+    expect(buttonTitles()).not.toContain('host.proof.generation.connectWallet');
+  });
 });

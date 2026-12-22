@@ -10,15 +10,16 @@
  *      party ids) are kept, sorted by party id; the other sockets are closed.
  *   3. The kept nodes must agree on the public key. Their commitments are
  *      combined (src/oprf/shamir.ts) and sent back to each.
- *   4. Each answers its proof share. The shares become (e, s), which must
- *      verify before anything is returned.
+ *   4. Each answers its proof share. The shares become (e, s). They are NOT
+ *      verified here: core's `finalizeOprf` verifies them against the query and
+ *      the pinned key right after (src/oprf/flow.ts), and doing it twice cost
+ *      seven scalar multiplications on the phone.
  *
  * A node refuses with a WebSocket close frame: 4500-4999 is the auth module
  * (the request proof, the API key), 4001-4010 the protocol. A refusal is
  * returned as such, so the screen can say "refused" rather than "offline".
  * Every wait has a deadline; nothing waits on a node forever.
  */
-import {verifyOprfDlogEquality} from '@zkproofport-app/core';
 import {isIdentity, type Point} from './curve/babyjubjub';
 import {combineCommitments, combineProofs} from './shamir';
 import {
@@ -53,8 +54,7 @@ export type OprfTransportFailureKind =
   | 'protocol' // nodes refused for a protocol reason, or sent something malformed
   | 'unreachable' // too few nodes answered at all
   | 'timeout' // the deadline passed first
-  | 'inconsistent-keys' // the chosen nodes named different public keys
-  | 'bad-proof'; // the combined Chaum-Pedersen proof does not verify
+  | 'inconsistent-keys'; // the chosen nodes named different public keys
 
 export class OprfTransportError extends Error {
   constructor(readonly kind: OprfTransportFailureKind, message: string, readonly closeCode?: number) {
@@ -88,6 +88,8 @@ export interface DistributedOprfArgs {
   /** Deadline for each round, in milliseconds. */
   roundTimeoutMs: number;
   log?: (m: string) => void;
+  /** Told how long each part took: waiting for the nodes, and this phone's own arithmetic. */
+  timing?: (name: string, ms: number) => void;
 }
 
 /** `https://host` -> `wss://host/api/<module>/oprf?version=..&request_id=..`. */
@@ -158,17 +160,30 @@ function aggregate(failures: NodeFailure[], threshold: number, answered: number)
 }
 
 /**
- * Run both rounds and return the verified combined answer. Throws
+ * Run both rounds and return the combined answer, its (e, s) not yet verified
+ * (the caller passes it to `finalizeOprf`). Throws
  * {@link OprfTransportError}; every socket is closed before it returns or throws.
  */
 export async function runDistributedOprf(args: DistributedOprfArgs): Promise<OprfNodesAnswer> {
   const log = args.log ?? (() => {});
+  const timing = args.timing ?? (() => {});
+  /** Run this phone's arithmetic for one stage and report its time. */
+  const work = <T>(name: string, fn: () => T): T => {
+    const start = Date.now();
+    try {
+      return fn();
+    } finally {
+      timing(name, Date.now() - start);
+    }
+  };
+  const keys = new Map<string, Point>();
   if (!Number.isInteger(args.threshold) || args.threshold < 1 || args.threshold > args.nodes.length) {
     throw new Error(`OPRF threshold ${args.threshold} does not fit ${args.nodes.length} nodes.`);
   }
   if (new Set(args.nodes).size !== args.nodes.length) throw new Error(`OPRF node list repeats a node: ${args.nodes.join(', ')}.`);
   if (isIdentity(args.blindedQuery)) throw new Error('Refusing to send the identity as a blinded query.');
-  const request = encodeOprfRequest(args.requestId, args.blindedQuery, args.auth);
+  const request = work('oprf: encode request', () => encodeOprfRequest(args.requestId, args.blindedQuery, args.auth));
+  const roundOneStart = Date.now();
   const sessions: {host: string; session: NodeSession}[] = args.nodes.map(base => ({
     host: hostOf(base),
     session: args.connect(nodeSocketUrl(base, args.module, args.clientVersion, args.requestId)),
@@ -196,10 +211,13 @@ export async function runDistributedOprf(args: DistributedOprfArgs): Promise<Opr
       for (const s of sessions) {
         (async () => {
           s.session.send(request);
-          const resp = decodeOprfResponse(await readMessage(s.session, s.host));
-          return resp;
+          const bytes = await readMessage(s.session, s.host);
+          // Enough nodes have answered: this one's points are not worth checking.
+          if (done) return null;
+          timing(`oprf: ${s.host} answered after`, Date.now() - roundOneStart);
+          return work(`oprf: check ${s.host}'s points`, () => decodeOprfResponse(bytes, keys));
         })().then(resp => {
-          if (done) return;
+          if (done || resp === null) return;
           const group = byEpoch.get(resp.epoch) ?? [];
           if (group.some(g => g.resp.partyId === resp.partyId)) {
             log(`[OPRF] ${s.host} repeats party id ${resp.partyId}; ignored`);
@@ -230,11 +248,12 @@ export async function runDistributedOprf(args: DistributedOprfArgs): Promise<Opr
     if (!chosen.every(c => c.resp.publicKey.x === publicKey.x && c.resp.publicKey.y === publicKey.y)) {
       throw new OprfTransportError('inconsistent-keys', `The OPRF nodes ${chosen.map(c => c.host).join(', ')} named different public keys.`);
     }
-    const challenge = combineCommitments(chosen.map(c => c.resp));
+    const challenge = work('oprf: combine commitments', () => combineCommitments(chosen.map(c => c.resp)));
     const challengeBytes = encodeChallenge(challenge);
     log(`[OPRF] first round: parties ${chosen.map(c => c.resp.partyId).join(', ')}, epoch ${chosen[0].resp.epoch}`);
 
     // ---- round 2
+    const roundTwoStart = Date.now();
     const shares = await withDeadline(Promise.all(chosen.map(async c => {
       c.session.send(challengeBytes);
       try {
@@ -245,10 +264,9 @@ export async function runDistributedOprf(args: DistributedOprfArgs): Promise<Opr
       }
     })), args.roundTimeoutMs, 'The OPRF nodes (second round)');
 
-    const {e, s} = combineProofs({requestId: args.requestId, publicKey, blindedQuery: args.blindedQuery, challenge, shares});
-    if (!verifyOprfDlogEquality({publicKey, blindedQuery: args.blindedQuery, blindedResponse: challenge.c, e, s})) {
-      throw new OprfTransportError('bad-proof', 'The OPRF nodes\' combined Chaum-Pedersen proof does not verify.');
-    }
+    timing('oprf: second round', Date.now() - roundTwoStart);
+    const {e, s} = work('oprf: combine proof shares', () =>
+      combineProofs({requestId: args.requestId, publicKey, blindedQuery: args.blindedQuery, challenge, shares}));
     return {publicKey, epoch: chosen[0].resp.epoch, blindedResponse: challenge.c, e, s, partyIds: chosen.map(c => c.resp.partyId)};
   } finally {
     closeAll();

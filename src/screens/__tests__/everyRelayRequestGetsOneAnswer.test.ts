@@ -73,6 +73,7 @@ const mockFindDojang = jest.fn();
 const mockFindPassport = jest.fn();
 const mockSurvey = jest.fn();
 const mockRecordLookupFailure = jest.fn();
+const mockReconnectWallet = jest.fn().mockResolvedValue(undefined);
 const mockStatement = jest.fn();
 const mockPrepareOidcSigner = jest.fn();
 const mockOidcSigner = jest.fn();
@@ -115,7 +116,7 @@ jest.mock('../../hooks', () => ({
   useSettings: () => ({settings: {confirmBeforeGenerate: false}}),
 }));
 jest.mock('../../hooks/useCircuitWalletGate', () => ({useCircuitWalletGate: () => ({
-  runGate: mockRunGate, recordLookupFailure: mockRecordLookupFailure, wasFailedAddress: () => false, isPostPicker: false,
+  runGate: mockRunGate, recordLookupFailure: mockRecordLookupFailure, reconnectWallet: (...a: unknown[]) => { mockReconnectWallet(...a); return Promise.resolve(); }, wasFailedAddress: () => false, isPostPicker: false,
 })}));
 jest.mock('../../utils', () => {
   class DojangIssuanceError extends Error {
@@ -353,6 +354,20 @@ describe('a failed hook step answers once, with its code', () => {
     await mount('oidc_domain_attestation', oidcRequest());
     await failStep('validate', 'JWT expired');
     expectOneError('E2008');
+  });
+
+  it('a session that cannot sign (E4005) leaves the request open and reconnects; the request is answered once later', async () => {
+    await mount('coinbase_attestation', request('coinbase_attestation'));
+    mockSteps = [{id: 'sign', label: 'sign', status: 'error', detail: 'network added', code: 'E4005'}];
+    await rerender();
+    await rerender();
+    expect(answers()).toHaveLength(0);
+    expect(mockReconnectWallet).toHaveBeenCalledTimes(1);
+    expect(mockShowError).toHaveBeenCalledWith('E4005');
+    act(() => tree!.unmount());
+    tree = null;
+    await act(async () => {});
+    expect(answers()).toEqual([expect.objectContaining({status: 'cancelled'})]);
   });
 
   it('a rejection in the wallet answers cancelled, not error', async () => {

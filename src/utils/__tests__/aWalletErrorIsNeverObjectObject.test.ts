@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 import {describeWalletError, signingFailure, walletErrorParts} from '../walletError';
+import {WalletReconnectNeededError} from '../walletReconnect';
 import {WALLET_REJECTED_PREFIX, rejectedInWallet} from '../walletRejection';
 
 describe('describeWalletError', () => {
@@ -84,6 +85,39 @@ describe('signingFailure', () => {
   it('recognises an already-pending request by code and by text, from a plain object', () => {
     expect(signingFailure({code: -32002, message: 'x'}).message).toBe('Signing request already pending. Please try again.');
     expect(signingFailure({code: -1, message: 'Request already pending'}).message).toBe('Signing request already pending. Please try again.');
+  });
+});
+
+describe('an error the wallet wrapped as JSON in another one', () => {
+  const NO_ACCOUNT = '{"code":-32602,"message":"Invalid parameters: must provide an Ethereum address."}';
+
+  it('is described by the inner error, without JSON', () => {
+    expect(describeWalletError({code: 5000, message: NO_ACCOUNT})).toBe('Invalid parameters: must provide an Ethereum address. (code -32602)');
+  });
+
+  it.each([
+    ['wrapped in 5000', {code: 5000, message: NO_ACCOUNT}],
+    ['bare', {code: -32602, message: 'Invalid parameters: must provide an Ethereum address.'}],
+    ['an Error', Object.assign(new Error(NO_ACCOUNT), {code: 5000})],
+    ['unauthorized', {code: 4100, message: 'The requested account and/or method has not been authorized by the user.'}],
+  ])('no account to sign with (%s) asks for a new connection, and is no rejection', (_l, e) => {
+    const failure = signingFailure(e);
+    expect(failure).toBeInstanceOf(WalletReconnectNeededError);
+    expect(rejectedInWallet(failure.message)).toBe(false);
+  });
+
+  it('another inner error is a failure in its own words', () => {
+    const f = signingFailure({code: 5000, message: '{"code":-32602,"message":"Invalid parameters: bad payload"}'});
+    expect(f).not.toBeInstanceOf(WalletReconnectNeededError);
+    expect(f.message).toBe('Signature failed: Invalid parameters: bad payload (code -32602)');
+  });
+
+  it('an inner 4001 is still the person saying no', () => {
+    expect(rejectedInWallet(signingFailure({code: 5000, message: '{"code":4001,"message":"거절 🙅"}'}).message)).toBe(true);
+  });
+
+  it.each(['{not json', '{}', '{"code":"4902"}', '{"code":1}', ' ', '[1]'])('%p is not read as a wrapped error', message => {
+    expect(rejectedInWallet(signingFailure({code: 5000, message}).message)).toBe(true);
   });
 });
 

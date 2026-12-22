@@ -69,6 +69,11 @@ export interface CircuitWalletGate {
    *  wallet that lacks the attestation). */
   recordLookupFailure: (circuit: CircuitName, address: string | null) => Promise<void>;
 
+  /** The session cannot sign and a new one can (E4005): drop it and open the
+   *  picker once the error has been dismissed (show it BEFORE calling). The
+   *  wallet is not marked as failed: the same one is expected back. */
+  reconnectWallet: () => Promise<void>;
+
   /** True if `address` already failed an attestation lookup for `circuit`
    *  during this session. Callers use it to skip a no-op auto-retry. */
   wasFailedAddress: (circuit: CircuitName, address: string) => boolean;
@@ -267,6 +272,17 @@ export function useCircuitWalletGate(args: Args): CircuitWalletGate & {
     [log, disconnectWallet, openPicker, setPostPicker],
   );
 
+  const reconnectWallet = useCallback(async () => {
+    log('[Gate] The wallet session cannot sign; dropping it and opening the picker (after the error is dismissed).');
+    setPostPicker(true);
+    try {
+      await disconnectWallet();
+    } catch (e) {
+      log(`[Gate] Disconnect before reconnecting failed: ${e instanceof Error ? e.message : e}`);
+    }
+    openPicker();
+  }, [log, disconnectWallet, openPicker, setPostPicker]);
+
   const wasFailedAddress = useCallback(
     (circuit: CircuitName, address: string): boolean => {
       const set = failedByCircuitRef.current.get(walletGroupKey(circuit));
@@ -283,6 +299,7 @@ export function useCircuitWalletGate(args: Args): CircuitWalletGate & {
   return {
     runGate,
     recordLookupFailure,
+    reconnectWallet,
     wasFailedAddress,
     consumePostPickerLatch,
     isPostPicker: postPickerVisible,

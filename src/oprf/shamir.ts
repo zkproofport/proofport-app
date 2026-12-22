@@ -15,7 +15,7 @@ import {OPRF_DS_DLOG, poseidon2T16} from '@zkproofport-app/core';
 import {GENERATOR, IDENTITY, add, isIdentity, scalarMul, type Point} from './curve/babyjubjub';
 import {R, bytesToBigInt, invMod, mod} from './curve/field';
 import {blake3} from './blake3';
-import {encodePoint, uuidBytes, type CombinedCommitments, type NodeCommitments} from './wire';
+import {encodeCheckedPoint, uuidBytes, type CombinedCommitments, type NodeCommitments} from './wire';
 
 const FROST_2_NONCE_COMBINER_LABEL = Uint8Array.from('FROST_2_NONCE_COMBINER', c => c.charCodeAt(0));
 
@@ -66,19 +66,19 @@ function concat(parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
-/** The combined nonce commitments r1, r2 (`combine_two_nonce_randomness`). */
+/** The combined nonce commitments r1, r2 (`combine_two_nonce_randomness`); every point came checked from a node. */
 export function combinedNonces(requestId: string, publicKey: Point, ch: CombinedCommitments): {r1: Point; r2: Point} {
   const parties = ch.contributingParties.map(p => Uint8Array.of(p & 0xff, (p >> 8) & 0xff));
   const digest = blake3(concat([
     FROST_2_NONCE_COMBINER_LABEL,
     uuidBytes(requestId),
     ...parties,
-    encodePoint(publicKey),
-    encodePoint(ch.c),
-    encodePoint(ch.d1),
-    encodePoint(ch.d2),
-    encodePoint(ch.e1),
-    encodePoint(ch.e2),
+    encodeCheckedPoint(publicKey),
+    encodeCheckedPoint(ch.c),
+    encodeCheckedPoint(ch.d1),
+    encodeCheckedPoint(ch.d2),
+    encodeCheckedPoint(ch.e1),
+    encodeCheckedPoint(ch.e2),
   ]), 64);
   const b = mod(bytesToBigInt(Uint8Array.from(digest).reverse()), R);
   return {r1: add(ch.d1, scalarMul(ch.e1, b)), r2: add(ch.d2, scalarMul(ch.e2, b))};
@@ -86,8 +86,8 @@ export function combinedNonces(requestId: string, publicKey: Point, ch: Combined
 
 /**
  * (e, s) from the nodes' proof shares: s = sum of shares mod r, e the
- * challenge hash over (D, A, C, G, r1, r2). Not checked here; the caller
- * verifies it (core `verifyOprfDlogEquality` / `finalizeOprf`).
+ * challenge hash over (D, A, C, G, r1, r2). Not checked here; core's
+ * `finalizeOprf` verifies it.
  */
 export function combineProofs(args: {
   requestId: string;

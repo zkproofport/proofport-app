@@ -320,6 +320,7 @@
         "coinbaseCountryDescription": "개인 정보를 공개하지 않고 Coinbase를 통해 국가 인증의 영지식 증명을 생성해요.",
         "coinbaseKycDescription": "개인 정보를 전혀 공개하지 않고 Coinbase 신원 인증의 영지식 증명을 생성해요.",
         "connectWallet": "지갑 연결",
+        "walletDeclined": "지갑 앱에서 서명을 거절했어요.",
         "checkingWallet": "지갑 확인 중",
         "processing": "처리 중",
         "generateButton": "ZK 증명 생성",
@@ -873,6 +874,10 @@
       "E4004": {
         "title": "연결 해제에 실패했습니다",
         "description": "지갑이 세션을 놓지 않았습니다. 지갑 앱 안에서 연결을 끊으면 대개 정리됩니다."
+      },
+      "E4005": {
+        "title": "지갑을 다시 연결해 주세요",
+        "description": "서명하려면 지갑을 새로 연결해야 합니다. 확인을 누르고 지갑을 선택하면 증명이 이어서 진행됩니다."
       },
       "E2019": {
         "title": "증명이 중단되었습니다",

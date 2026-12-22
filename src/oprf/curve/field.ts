@@ -48,39 +48,40 @@ export function invMod(a: bigint, m: bigint = P): bigint {
   return mod(oldS, m);
 }
 
-/** 1 for a non-zero square, -1 for a non-square, 0 for 0 (mod p). */
-export function legendre(a: bigint): -1 | 0 | 1 {
-  const x = mod(a);
-  if (x === 0n) return 0;
-  return powMod(x, (P - 1n) / 2n) === 1n ? 1 : -1;
-}
-
 // Tonelli-Shanks for p - 1 = 2^28 * Q.
-const S = 28n;
-const Q = (P - 1n) >> S;
+const S = 28;
+const Q = (P - 1n) >> BigInt(S);
 const NON_RESIDUE = 5n;
 
-/** A square root of a square mod p; throws for a non-square. Which root is not specified. */
-export function sqrtMod(a: bigint): bigint {
+/** NON_RESIDUE^(Q * 2^i) for i = 0..27: the same for every root, computed once. */
+let rootsOfUnity: bigint[] | null = null;
+function unityRoots(): bigint[] {
+  if (rootsOfUnity === null) {
+    const roots = [powMod(NON_RESIDUE, Q)];
+    for (let i = 1; i < S; i++) roots.push((roots[i - 1] * roots[i - 1]) % P);
+    rootsOfUnity = roots;
+  }
+  return rootsOfUnity;
+}
+
+/**
+ * A square root mod p, or null for a non-square. Which root is not specified.
+ * One exponentiation; a separate Legendre test would cost another.
+ */
+export function sqrtOrNull(a: bigint): bigint | null {
   const n = mod(a);
   if (n === 0n) return 0n;
-  if (legendre(n) !== 1) throw new Error('not a square');
-  let m = S;
-  let c = powMod(NON_RESIDUE, Q);
-  let t = powMod(n, Q);
-  let r = powMod(n, (Q + 1n) / 2n);
+  const roots = unityRoots();
+  const w = powMod(n, (Q - 1n) / 2n);
+  let r = (n * w) % P; // n^((Q+1)/2)
+  let t = (r * w) % P; // n^Q
   while (t !== 1n) {
-    let i = 0n;
-    let t2 = t;
-    while (t2 !== 1n) {
-      t2 = (t2 * t2) % P;
-      i++;
-    }
-    const b = powMod(c, 1n << (m - i - 1n));
-    m = i;
-    c = (b * b) % P;
-    t = (t * c) % P;
-    r = (r * b) % P;
+    // The order of t is 2^i; 2^28 only for a non-square.
+    let i = 0;
+    for (let u = t; u !== 1n; u = (u * u) % P) i++;
+    if (i === S) return null;
+    r = (r * roots[S - i - 1]) % P;
+    t = (t * roots[S - i]) % P;
   }
   return r;
 }

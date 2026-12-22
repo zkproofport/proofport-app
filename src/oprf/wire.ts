@@ -18,7 +18,7 @@
  */
 import {ethers} from 'ethers';
 import {A, D, isInSubgroup, type Point} from './curve/babyjubjub';
-import {P, R, bytesToBigInt, invMod, legendre, mod, sqrtMod} from './curve/field';
+import {P, R, bytesToBigInt, invMod, mod, sqrtOrNull} from './curve/field';
 
 // ---- CBOR -------------------------------------------------------------------
 
@@ -207,6 +207,15 @@ const xIsPositive = (x: bigint): boolean => x <= mod(-x);
 /** A BabyJubJub point as arkworks compresses it: y little-endian, bit 255 set when x is "negative". */
 export function encodePoint(p: Point): Uint8Array {
   if (!isInSubgroup(p)) throw new Error('Refusing to encode a point outside BabyJubJub\'s prime-order subgroup.');
+  return encodeCheckedPoint(p);
+}
+
+/**
+ * {@link encodePoint} without the membership check, for a point that has had
+ * it: one {@link decodePoint} returned, or a sum of such points (a subgroup is
+ * closed under addition). The check is a full scalar multiplication.
+ */
+export function encodeCheckedPoint(p: Point): Uint8Array {
   const out = leBytes32(p.y);
   if (!xIsPositive(p.x)) out[31] |= 0x80;
   return out;
@@ -230,8 +239,8 @@ export function decodePoint(bytes: unknown, what: string): Point {
   const den = mod(A - D * y2);
   if (den === 0n) throw new Error(`${what} has no x coordinate for its y.`);
   const x2 = mod((1n - y2) * invMod(den));
-  if (legendre(x2) === -1) throw new Error(`${what} is not on BabyJubJub (no x for its y).`);
-  const root = sqrtMod(x2);
+  const root = sqrtOrNull(x2);
+  if (root === null) throw new Error(`${what} is not on BabyJubJub (no x for its y).`);
   const small = xIsPositive(root) ? root : mod(-root);
   const x = negative ? mod(-small) : small;
   const p = {x, y};
@@ -311,10 +320,18 @@ function uint(v: CborRead, max: number, what: string): number {
   return v;
 }
 
-export function decodeOprfResponse(bytes: Uint8Array): NodeCommitments {
+/**
+ * `keys` holds the public keys already decoded in this evaluation, by their
+ * bytes: every honest node names the same one, so it is checked once.
+ */
+export function decodeOprfResponse(bytes: Uint8Array, keys: Map<string, Point> = new Map()): NodeCommitments {
   const msg = cborDecode(bytes);
   const comm = field(msg, 'commitments', 'node response');
   const withEpoch = field(msg, 'oprf_pub_key_with_epoch', 'node response');
+  const keyBytes = field(withEpoch, 'key', 'oprf_pub_key_with_epoch');
+  const keyId = String(keyBytes);
+  const publicKey = keys.get(keyId) ?? decodePoint(keyBytes, 'OPRF public key');
+  keys.set(keyId, publicKey);
   return {
     partyId: uint(field(msg, 'party_id', 'node response'), 0xffff, 'party_id'),
     c: decodePoint(field(comm, 'c', 'commitments'), 'commitment c'),
@@ -322,18 +339,19 @@ export function decodeOprfResponse(bytes: Uint8Array): NodeCommitments {
     d2: decodePoint(field(comm, 'd2', 'commitments'), 'commitment d2'),
     e1: decodePoint(field(comm, 'e1', 'commitments'), 'commitment e1'),
     e2: decodePoint(field(comm, 'e2', 'commitments'), 'commitment e2'),
-    publicKey: decodePoint(field(withEpoch, 'key', 'oprf_pub_key_with_epoch'), 'OPRF public key'),
+    publicKey,
     epoch: uint(field(withEpoch, 'epoch', 'oprf_pub_key_with_epoch'), 0xffffffff, 'epoch'),
   };
 }
 
+/** The combined commitments, which are sums of points {@link decodeOprfResponse} checked. */
 export function encodeChallenge(ch: CombinedCommitments): Uint8Array {
   return cborEncode({
-    c: encodePoint(ch.c),
-    d1: encodePoint(ch.d1),
-    d2: encodePoint(ch.d2),
-    e1: encodePoint(ch.e1),
-    e2: encodePoint(ch.e2),
+    c: encodeCheckedPoint(ch.c),
+    d1: encodeCheckedPoint(ch.d1),
+    d2: encodeCheckedPoint(ch.d2),
+    e1: encodeCheckedPoint(ch.e1),
+    e2: encodeCheckedPoint(ch.e2),
     contributing_parties: ch.contributingParties.map(p => {
       if (!Number.isInteger(p) || p < 1 || p > 0xffff) throw new Error(`contributing party ${p} is not 1..65535`);
       return p;

@@ -320,6 +320,7 @@
         "coinbaseCountryDescription": "Generate a zero-knowledge proof of your country verification through Coinbase without revealing personal details.",
         "coinbaseKycDescription": "Generate a zero-knowledge proof of your Coinbase identity verification without revealing any personal information.",
         "connectWallet": "Connect Wallet",
+        "walletDeclined": "The signature was declined in your wallet app.",
         "checkingWallet": "Checking wallet",
         "processing": "Processing",
         "generateButton": "Generate ZK Proof",
@@ -873,6 +874,10 @@
       "E4004": {
         "title": "Disconnect Failed",
         "description": "The wallet did not let go of the session. Disconnecting from inside the wallet app usually clears it."
+      },
+      "E4005": {
+        "title": "Connect Your Wallet Again",
+        "description": "The wallet needs a new connection before it can sign. Tap OK, then choose your wallet; the proof continues by itself."
       },
       "E2019": {
         "title": "Proof Interrupted",

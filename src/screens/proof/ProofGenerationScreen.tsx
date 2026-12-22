@@ -53,6 +53,7 @@ import {DETAILS_STAY_IN_LOGS, ErrorCodes, type ErrorCode} from '../../constants/
 import {showGlobalError} from '../../utils/errorBridge';
 import {isRelayRequestAnswered} from '../../utils/relayAnswer';
 import {rejectedInWallet} from '../../utils/walletRejection';
+import {WALLET_RECONNECT_CODE} from '../../utils/walletReconnect';
 import {AppAttestError} from '../../appAttest/appAttestError';
 import {AttestationNotLiveError} from '../../utils/easAttestationStatus';
 import {prepareGiwaStatement, type GiwaStatementWitness} from '../../appAttest/giwaStatement';
@@ -531,6 +532,7 @@ export const ProofGenerationScreen: React.FC = () => {
   // methods so an ordinary render cannot cancel an approved auto-start timer.
   const runWalletGate = walletGate.runGate;
   const recordLookupFailure = walletGate.recordLookupFailure;
+  const reconnectWallet = walletGate.reconnectWallet;
   // Track the last `account` we observed; when the gate is in post-picker
   // mode and `account` flips to a new value, we re-fire handleGenerateProof.
   const previousAccountRef = useRef<string | null>(null);
@@ -546,6 +548,11 @@ export const ProofGenerationScreen: React.FC = () => {
   // Connect wallet to a person whose right wallet was already connected;
   // tapping it started a second attempt beside the auto-start.
   const [walletChecked, setWalletChecked] = useState(false);
+  // Read again after the gate binds a wallet. Until 2026-12-22 it was read only
+  // when the account changed, which is before the first binding, so a failed
+  // attempt offered "Connect wallet" for the wallet already connected and the
+  // button only repeated the attempt over the same session.
+  const [walletBindings, setWalletBindings] = useState(0);
   useEffect(() => {
     if (isOidc) {
       // OIDC is a web2 flow — no wallet binding, so the circuit is always
@@ -579,7 +586,7 @@ export const ProofGenerationScreen: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [canonical, account, isOidc]);
+  }, [canonical, account, isOidc, walletBindings]);
 
   const googleStepStatus = googleAuth.idToken ? 'complete' : 'pending';
   const googleStepLabel = 'Google Sign-In';
@@ -672,12 +679,12 @@ export const ProofGenerationScreen: React.FC = () => {
 
   /** End this attempt because the person declined (sign-in sheet, wallet). */
   const cancelAttempt = useCallback(
-    (reason: string) => {
+    (reason: string, shown: string = reason) => {
       if (attemptEndedRef.current) return;
       attemptEndedRef.current = true;
       addLog(`[Cancelled] ${reason}`);
       endAttemptTiming('cancelled');
-      setErrorMessage(reason);
+      setErrorMessage(shown);
       markHistoryFailed({kind: 'cancelled'});
       if (proofRequest) {
         sendCancelled(proofRequest, reason).catch(console.error);
@@ -685,6 +692,25 @@ export const ProofGenerationScreen: React.FC = () => {
       }
     },
     [proofRequest, sendCancelled, markHistoryFailed, addLog, endAttemptTiming],
+  );
+
+  /**
+   * The wallet session cannot sign (E4005): the attempt stops, a dApp's request
+   * stays open, and the proof starts again when the wallet reconnects.
+   */
+  const reconnectAndRetry = useCallback(
+    (details: string) => {
+      if (attemptEndedRef.current) return;
+      attemptEndedRef.current = true;
+      addLog(`[Wallet] ${WALLET_RECONNECT_CODE}: ${details}`);
+      endAttemptTiming('failed');
+      setErrorMessage(t(`host.errors.${WALLET_RECONNECT_CODE}.description`, {defaultValue: ErrorCodes[WALLET_RECONNECT_CODE].description}));
+      markHistoryFailed({kind: 'error', code: WALLET_RECONNECT_CODE});
+      // The error first; the picker waits for it (useCircuitWalletGate).
+      showGlobalError(WALLET_RECONNECT_CODE);
+      reconnectWallet().catch(console.error);
+    },
+    [addLog, endAttemptTiming, markHistoryFailed, reconnectWallet, t],
   );
 
   // CRITICAL: Watch hook's proofSteps for errors.
@@ -697,18 +723,25 @@ export const ProofGenerationScreen: React.FC = () => {
     if (lastErrorStepsRef.current === hook.proofSteps) return;
     lastErrorStepsRef.current = hook.proofSteps;
     const detail = (errStep as {detail?: string}).detail || 'Proof generation failed';
-    if (rejectedInWallet(detail)) {
-      cancelAttempt(detail);
+    if (errStep.code === WALLET_RECONNECT_CODE) {
+      reconnectAndRetry(detail);
       return;
     }
+    if (rejectedInWallet(detail)) {
+      cancelAttempt(detail, t('host.proof.generation.walletDeclined'));
+      return;
+    }
+    const code = errStep.code ?? errorCodeForStep(flow, errStep.id);
     // A cause with its own code (App Attest, the provider key list) wins over
     // the step's generic one.
     failAttempt({
-      code: errStep.code ?? errorCodeForStep(flow, errStep.id),
+      code,
       error: detail,
+      // The wallet's own English stays in the modal's details and the log.
+      ...(code === 'E4002' ? {inline: `[E4002] ${t('host.errors.E4002.description', {defaultValue: ErrorCodes.E4002.description})}`} : {}),
       ...(errStep.code && errStep.deviceCheckReason ? {deviceCheckReason: errStep.deviceCheckReason} : {}),
     });
-  }, [hook.proofSteps, flow, failAttempt, cancelAttempt]);
+  }, [hook.proofSteps, flow, failAttempt, cancelAttempt, reconnectAndRetry, t]);
 
   // Leaving the screen before the request was answered — back button, a
   // stack reset, the screen closing — is the person abandoning it. The dApp
@@ -958,6 +991,7 @@ export const ProofGenerationScreen: React.FC = () => {
         return;
       }
       gatedAddress = gateResult.address;
+      setWalletBindings(n => n + 1);
       // A dApp's Human Passport request: the person chooses the chain before
       // anything is proved, and a choice made for another wallet is not
       // reused. A threshold the circuit cannot carry asks for no chain -- the
@@ -1701,7 +1735,8 @@ export const ProofGenerationScreen: React.FC = () => {
       setTimeout(() => handleGenerateProof(), 300);
       return;
     }
-    if (!walletGate.isPostPicker) previousAccountRef.current = account;
+    // A dropped session makes the next connection new, the same wallet included.
+    if (!walletGate.isPostPicker || !account) previousAccountRef.current = account;
   }, [account, walletGate, canonical, addLog, handleGenerateProof]);
 
   // Auto-start for deep link requests

@@ -223,6 +223,19 @@ describe('answers that do not check out', () => {
 });
 
 describe('the wallet', () => {
+  it.each([4001, 5000])('declining (plain object, code %i) reads as a rejection, never [object Object]', async code => {
+    const {p, net} = run(['honest', 'honest', 'honest'], {signTypedData: async () => { throw {code, message: 'User rejected.'}; }});
+    const err = await p.catch((e: unknown) => e);
+    expect(oprfErrorCode(err)).toBe('E4002');
+    expect((err as Error).message).toBe(`Signature rejected in the wallet: User rejected. (code ${code})`);
+    expect(net.requests).toHaveLength(0);
+  });
+
+  it('a session with no account to sign with is E4005', async () => {
+    const wrapped = {code: 5000, message: '{"code":-32602,"message":"Invalid parameters: must provide an Ethereum address."}'};
+    expect(await codeOf(run(['honest', 'honest', 'honest'], {signTypedData: async () => { throw wrapped; }}).p)).toBe('E4005');
+  });
+
   it('refusing to sign is E4002, and nothing is sent', async () => {
     const {p, net} = run(['honest', 'honest', 'honest'], {signTypedData: async () => { throw {code: 4001, message: 'User rejected'}; }});
     expect(await codeOf(p)).toBe('E4002');
@@ -311,7 +324,7 @@ describe('time, environment, randomness', () => {
 });
 
 describe('the transport names the failure itself (not only the final check)', () => {
-  const {runDistributedOprf, OprfTransportError: TE} = jest.requireActual('../transport');
+  const {runDistributedOprf} = jest.requireActual('../transport');
   const blinded = scalarMul(GENERATOR, 987654321n);
   const go = (behaviours: NodeBehaviour[]) => {
     const net = mockNetwork(behaviours, {secretKey: MOCK_KEY});
@@ -320,10 +333,23 @@ describe('the transport names the failure itself (not only the final check)', ()
       requestId: '6f1d3c2a-8b47-4e0f-9a51-0c2d7e9b4f10', blindedQuery: blinded, auth: {api_key: 'k'}, connect: net.connect, roundTimeoutMs: 5000,
     });
   };
-  it('a bad proof share is refused by the transport as bad-proof', async () => {
-    const err = await go(['bad-share', 'honest', 'down']).catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(TE);
-    expect((err as {kind: string}).kind).toBe('bad-proof');
+  it('a bad proof share comes back unverified, and finalizeOprf refuses it', async () => {
+    const {verifyOprfDlogEquality} = jest.requireActual('@zkproofport-app/core');
+    const check = (ans: any) => verifyOprfDlogEquality({publicKey: ans.publicKey, blindedQuery: blinded, blindedResponse: ans.blindedResponse, e: ans.e, s: ans.s});
+    expect(check(await go(['bad-share', 'honest', 'down']))).toBe(false);
+    expect(check(await go(['honest', 'honest', 'down']))).toBe(true);
+    expect(await codeOf(run(['bad-share', 'honest', 'down']).p)).toBe('E2024');
+  });
+  it('reports how long the nodes and this phone took, and does not check a node nobody waits for', async () => {
+    const net = mockNetwork(['honest', 'honest', 'honest'], {secretKey: MOCK_KEY});
+    const seen: string[] = [];
+    await runDistributedOprf({
+      nodes: ['https://node0.mock', 'https://node1.mock', 'https://node2.mock'], threshold: 2, module: 'basic', clientVersion: '0.10.8',
+      requestId: '6f1d3c2a-8b47-4e0f-9a51-0c2d7e9b4f10', blindedQuery: blinded, auth: {api_key: 'k'}, connect: net.connect, roundTimeoutMs: 5000,
+      timing: (name: string, ms: number) => { expect(ms).toBeGreaterThanOrEqual(0); seen.push(name); },
+    });
+    expect(seen.filter(n => n.includes("'s points"))).toHaveLength(2);
+    expect(seen).toEqual(expect.arrayContaining(['oprf: encode request', 'oprf: combine commitments', 'oprf: second round', 'oprf: combine proof shares']));
   });
   it('nodes naming different keys are refused as inconsistent-keys, before round 2', async () => {
     const err = await go(['other-key', 'honest', 'down']).catch((e: unknown) => e);

@@ -8,9 +8,10 @@
  * network by hand, from values nobody had written down.
  *
  * Two requests, in order, because a wallet cannot switch to a chain it does not
- * know: ask to switch, and if the chain is unrecognised, ask to add it and
- * switch again. Both are the user's decision — a wallet shows a prompt for each
- * — and a refusal is reported as a refusal rather than swallowed.
+ * know: ask to switch, and if the chain is unrecognised, ask to add it. Both
+ * are the user's decision — a wallet shows a prompt for each — and a refusal is
+ * reported as a refusal rather than swallowed. After an add the wallet has to
+ * be connected again before it can sign there (WalletReconnectNeededError).
  */
 // Straight from the modules that hold these, not the `src/config` barrel:
 // the barrel also pulls in the feature flags, which read native config and
@@ -18,6 +19,8 @@
 import {getNetworkConfigForCircuit} from '../config/environment';
 import type {CircuitName} from '../config/circuitIds';
 import {describeWalletError} from './walletError';
+import {WalletReconnectNeededError} from './walletReconnect';
+import {unwrapWalletError} from './walletRejection';
 
 /** The shape of the provider the app already passes around. */
 interface Eip1193 {
@@ -53,7 +56,8 @@ export function chainIdNumber(value: unknown): number | undefined {
   return n !== undefined && Number.isSafeInteger(n) && n > 0 ? n : undefined;
 }
 
-function errorCode(e: unknown): number | undefined {
+function errorCode(wrapped: unknown): number | undefined {
+  const e = unwrapWalletError(wrapped);
   if (typeof e === 'object' && e !== null && 'code' in e) {
     const code = (e as {code: unknown}).code;
     if (typeof code === 'number') return code;
@@ -101,7 +105,8 @@ export function nativeCurrencyFor(chainId: number) {
 /**
  * Ensure the wallet is on the chain this circuit's actions are signed for.
  *
- * Returns nothing on success. Throws with the reason otherwise, so the caller
+ * Returns nothing when the wallet is on the chain. Throws
+ * WalletReconnectNeededError after adding it, and the reason otherwise, so the caller
  * shows the person what happened instead of a signature failure two steps
  * later that says only that a chain id did not match.
  */
@@ -161,19 +166,10 @@ export async function ensureWalletOnChain(
     throw new Error(`The wallet did not add ${net.name}: ${describeWalletError(e)}`);
   }
 
-  // Some wallets add without switching, so ask again rather than assume.
-  const after = await ethereum.request({method: 'eth_chainId'});
-  if (chainIdNumber(after) === net.chainId) {
-    log?.(`[Chain] Added and switched to ${net.name}`);
-    return;
-  }
-  try {
-    await ethereum.request({
-      method: 'wallet_switchEthereumChain',
-      params: [{chainId: wanted}],
-    });
-  } catch (e) {
-    throw new Error(`The wallet added ${net.name} but did not switch to it: ${describeWalletError(e)}`);
-  }
-  log?.(`[Chain] Added ${net.name} and switched to it`);
+  // The session does not carry an account on a chain added this way (see
+  // walletReconnect.ts), so a signature now would be refused unseen. No second
+  // switch either: the wallet app is already in the background, and it held
+  // that request for 40 s on 2026-12-22. A new session has both.
+  log?.(`[Chain] ${net.name} added; the wallet has to be connected again before it can sign there`);
+  throw new WalletReconnectNeededError(`${net.name} was added to the wallet. Connect the wallet again to sign on it.`);
 }

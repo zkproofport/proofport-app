@@ -45,6 +45,9 @@ import {
 } from './requestAuth';
 import {OprfTransportError, runDistributedOprf, type NodeConnector} from './transport';
 import {randomUuidV4, type CborValue} from './wire';
+import {activeProofTimer, timed} from '../utils/proofTiming';
+import {signingFailure} from '../utils/walletError';
+import {WalletReconnectNeededError} from '../utils/walletReconnect';
 
 /**
  * How long the signed request stays valid: below the node's 600 s limit by a
@@ -88,12 +91,12 @@ const TRANSPORT_CODE: Readonly<Record<OprfTransportError['kind'], ErrorCode>> = 
   unreachable: 'E3010',
   timeout: 'E3010',
   'inconsistent-keys': 'E2024',
-  'bad-proof': 'E2024',
 });
 
 /** The ErrorModal code for any failure of this flow (an OprfError keeps its own). */
 export function oprfErrorCode(e: unknown): ErrorCode | undefined {
   if (e instanceof OprfError) return e.code;
+  if (e instanceof WalletReconnectNeededError) return e.code;
   if (e instanceof OprfNameRefusedError) return 'E1010';
   if (e instanceof OprfUnavailableError) return 'E3011';
   if (e instanceof OprfTransportError) return TRANSPORT_CODE[e.kind];
@@ -178,7 +181,7 @@ export async function obtainOprfInputs(args: OprfFlowArgs, deps: OprfFlowDeps): 
   } catch (e) {
     throw new OprfError('E2001', 'no-secure-random', message(e));
   }
-  const blinded = blindOprfQuery(query, beta);
+  const blinded = await timed('oprf: blind query', () => blindOprfQuery(query, beta));
   log(`[OPRF] ${args.circuit}: domain ${JSON.stringify(domainName)}, scope ${JSON.stringify(scopeName)}, request ${requestId}`);
 
   let signedRequest: SignedOprfRequest;
@@ -190,7 +193,12 @@ export async function obtainOprfInputs(args: OprfFlowArgs, deps: OprfFlowDeps): 
     try {
       signature = await deps.signTypedData(oprfRequestEip712Json(typed));
     } catch (e) {
-      throw new OprfError('E4002', 'wallet-refused', `The wallet did not sign the OPRF request: ${message(e)}`);
+      // The same reading of a wallet's answer as the first signature: a session
+      // that cannot sign is reconnected, a person who declined is not an error
+      // (the message keeps the prefix the proof screen looks for).
+      const failure = signingFailure(e);
+      if (failure instanceof WalletReconnectNeededError) throw failure;
+      throw new OprfError('E4002', 'wallet-refused', failure.message);
     }
     if (typeof signature !== 'string' || !/^0x[0-9a-fA-F]{130}$/.test(signature)) {
       throw new OprfError('E4002', 'bad-signature', `The wallet returned ${JSON.stringify(signature)} for the OPRF request, not a 65-byte signature.`);
@@ -203,7 +211,8 @@ export async function obtainOprfInputs(args: OprfFlowArgs, deps: OprfFlowDeps): 
     }
     const proof = await deps.proveRequestAuth(inputs);
     try {
-      checkRequestAuthProof(proof, expectedRequestAuthPublicInputs({domainName, scopeName, deadline}, blinded));
+      await timed('oprf: check request proof', () =>
+        checkRequestAuthProof(proof, expectedRequestAuthPublicInputs({domainName, scopeName, deadline}, blinded)));
     } catch (e) {
       throw new OprfError('E2001', 'request-proof-mismatch', message(e));
     }
@@ -214,21 +223,24 @@ export async function obtainOprfInputs(args: OprfFlowArgs, deps: OprfFlowDeps): 
     signedRequest = {domainName, scopeName, deadline, proofHex: '0x' + Array.from(proof.proof, b => b.toString(16).padStart(2, '0')).join('')};
   }
 
-  const answer = await runDistributedOprf({
+  const auth = authFor(network, args.circuit, proofType, signedRequest);
+  const answer = await timed('oprf: nodes', () => runDistributedOprf({
     nodes: network.nodes,
     threshold: network.threshold,
     module: network.module,
     clientVersion: network.clientVersion,
     requestId,
     blindedQuery: {x: BigInt(blinded.x), y: BigInt(blinded.y)},
-    auth: authFor(network, args.circuit, proofType, signedRequest),
+    auth,
     connect: deps.connect,
     roundTimeoutMs: network.roundTimeoutMs,
     log,
-  });
+    timing: (name, ms) => activeProofTimer()?.record(name, ms),
+  }));
 
   try {
-    const out = finalizeOprf({
+    // Verifies the nodes' combined proof for this query and the pinned key.
+    const out = await timed('oprf: verify answer and unblind', () => finalizeOprf({
       address: args.address,
       domain,
       scope,
@@ -238,7 +250,7 @@ export async function obtainOprfInputs(args: OprfFlowArgs, deps: OprfFlowDeps): 
       dlogE: answer.e,
       dlogS: answer.s,
       expectedKeyHash,
-    });
+    }));
     log(`[OPRF] answered by parties ${answer.partyIds.join(', ')}, epoch ${answer.epoch}`);
     return out;
   } catch (e) {

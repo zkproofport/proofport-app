@@ -154,7 +154,6 @@ describe('the identifiers come from the published SDK', () => {
       path.join('oprf', 'requestAuth.ts'),
       path.join('oprf', 'requestNames.ts'),
       path.join('oprf', 'shamir.ts'),
-      path.join('oprf', 'transport.ts'),
       path.join('screens', 'proof', 'ProofGenerationScreen.tsx'),
       path.join('utils', 'coinbaseKyc.ts'),
       path.join('utils', 'dojangPlayground.ts'),

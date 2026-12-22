@@ -13,6 +13,7 @@ jest.mock('react-native', () => ({NativeModules: {}}));
 
 
 import {chainIdNumber, ensureWalletOnChain, nativeCurrencyFor} from '../walletChain';
+import {WalletReconnectNeededError} from '../walletReconnect';
 import {getNetworkConfigForCircuit} from '../../config/environment';
 
 const GIWA = 'giwa_attestation' as const;
@@ -69,16 +70,34 @@ describe('the wallet is put on the chain an action is signed for', () => {
     expect(w.chainId).toBe('0x164ce');
   });
 
-  it('adds the chain first when the wallet has never seen it', async () => {
+  it('adds a chain the wallet has never seen, then asks for a new connection and nothing more', async () => {
     const w = fakeWallet({chainId: '0x1', knowsChain: false});
-    await ensureWalletOnChain(w, GIWA);
+    const err = await ensureWalletOnChain(w, GIWA).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(WalletReconnectNeededError);
+    expect(w.calls.map(c => c.method)).toEqual(['eth_chainId', 'wallet_switchEthereumChain', 'wallet_addEthereumChain']);
+  });
+
+  it('reads an unknown-chain answer the wallet wrapped in another error', async () => {
+    const w = fakeWallet({chainId: '0x1', switchError: {code: 5000, message: '{"code":4902,"message":"Unrecognized chain ID"}'}});
+    await expect(ensureWalletOnChain(w, GIWA)).rejects.toBeInstanceOf(WalletReconnectNeededError);
     expect(w.calls.map(c => c.method)).toContain('wallet_addEthereumChain');
-    expect(w.chainId).toBe('0x164ce');
+  });
+
+  it('a declined add is a refusal, not a reconnection', async () => {
+    const w = fakeWallet({chainId: '0x1', knowsChain: false});
+    const request = w.request;
+    w.request = async a => {
+      if (a.method === 'wallet_addEthereumChain') throw {code: 4001, message: 'no'};
+      return request(a);
+    };
+    const err = await ensureWalletOnChain(w, GIWA).catch((e: unknown) => e);
+    expect(err).not.toBeInstanceOf(WalletReconnectNeededError);
+    expect((err as Error).message).toMatch(/declined to add/);
   });
 
   it('sends the RPC and explorer from config, never typed in here', async () => {
     const w = fakeWallet({chainId: '0x1', knowsChain: false});
-    await ensureWalletOnChain(w, GIWA);
+    await ensureWalletOnChain(w, GIWA).catch(() => undefined);
     const add = w.calls.find(c => c.method === 'wallet_addEthereumChain');
     const net = getNetworkConfigForCircuit(GIWA);
     expect(add?.params?.[0]).toMatchObject({
@@ -91,7 +110,7 @@ describe('the wallet is put on the chain an action is signed for', () => {
 
   it('names ether as GIWA Sepolia’s gas token, with native decimals', async () => {
     const w = fakeWallet({chainId: '0x1', knowsChain: false});
-    await ensureWalletOnChain(w, GIWA);
+    await ensureWalletOnChain(w, GIWA).catch(() => undefined);
     const add = w.calls.find(c => c.method === 'wallet_addEthereumChain');
     expect((add?.params?.[0] as {nativeCurrency: unknown}).nativeCurrency).toEqual({
       name: 'Ether',

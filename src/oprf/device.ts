@@ -13,6 +13,7 @@ import type {ErrorCode} from '../constants/errorCodes';
 import {REQUEST_AUTH_ABI, REQUEST_AUTH_PUBLIC_INPUTS} from './requestAuth';
 import {OPRF_PRIVATE_INPUT_NAMES} from './circuitInputs';
 import {webSocketConnector} from './transport';
+import {timed} from '../utils/proofTiming';
 
 /** The auxiliary circuit id of the request proof (src/config/circuitArtifacts.ts). */
 export const REQUEST_AUTH_CIRCUIT = 'oprf_request_auth';
@@ -80,7 +81,7 @@ export async function oprfInputsForProof(args: {
   ethereum: WalletProvider;
   log: (m: string) => void;
 }): Promise<OprfCircuitInputs> {
-  await requireAbi(args.circuit, credentialAbiCheck);
+  await timed('oprf: circuit file check', () => requireAbi(args.circuit, credentialAbiCheck));
   const WS = (globalThis as {WebSocket?: unknown}).WebSocket;
   if (typeof WS !== 'function') throw new OprfError('E3010', 'no-websocket', 'This runtime has no WebSocket.');
   return obtainOprfInputs(

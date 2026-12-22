@@ -14,7 +14,8 @@
  * message nested in `data` when there is one. Nothing here may ever produce
  * "[object Object]".
  */
-import {WALLET_REJECTED_PREFIX, isWalletRejection} from './walletRejection';
+import {WALLET_REJECTED_PREFIX, isWalletRejection, unwrapWalletError} from './walletRejection';
+import {WalletReconnectNeededError, sessionHasNoAccount} from './walletReconnect';
 
 /** The JSON-RPC code for "a request of this kind is already waiting". */
 const REQUEST_ALREADY_PENDING = -32002;
@@ -58,7 +59,8 @@ export interface WalletErrorParts {
   detail?: string;
 }
 
-export function walletErrorParts(error: unknown): WalletErrorParts {
+export function walletErrorParts(wrapped: unknown): WalletErrorParts {
+  const error = unwrapWalletError(wrapped);
   if (typeof error === 'string') {
     return {message: textOf(error) ?? 'The wallet returned an empty error.'};
   }
@@ -92,14 +94,17 @@ export function describeWalletError(error: unknown): string {
 /**
  * The error a signing hook throws when the wallet did not return a signature.
  *
- * Three answers, one place, so the four hooks that sign cannot drift: the
- * person said no (the proof screen answers the relay `cancelled`), a request
- * is already waiting in the wallet, or anything else, with the wallet's own
- * words.
+ * One place, so the hooks that sign cannot drift: the person said no (the
+ * proof screen answers the relay `cancelled`), a request is already waiting in
+ * the wallet, the session has no account to sign with (the screen reconnects
+ * the wallet), or anything else, with the wallet's own words.
  */
 export function signingFailure(error: unknown): Error {
   const described = describeWalletError(error);
-  const {code} = walletErrorParts(error);
+  const {code, message} = walletErrorParts(error);
+  if (sessionHasNoAccount(code, message)) {
+    return new WalletReconnectNeededError(`The wallet session has no account to sign with: ${described}`);
+  }
   if (code === REQUEST_ALREADY_PENDING || described.includes('already pending')) {
     return new Error('Signing request already pending. Please try again.');
   }
