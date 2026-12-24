@@ -1,3 +1,10 @@
+## [1.11.1](https://github.com/zkproofport/proofport-app/compare/app-v1.11.0...app-v1.11.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **app:** in-app browser no longer freezes the app, BSCTrace link ([751028c](https://github.com/zkproofport/proofport-app/commit/751028cec84e9a2b96b61aec353597a1d8329533))
+
 # [1.11.0](https://github.com/zkproofport/proofport-app/compare/app-v1.10.3...app-v1.11.0) (2026-12-24)
 
 
