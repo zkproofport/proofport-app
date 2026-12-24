@@ -13,6 +13,15 @@ def credential(name)
   value.empty? ? nil : value
 end
 
+# app/build.gradle reads the signing values from the environment, so they are
+# never gradle arguments: fastlane and gradle print those, passwords included
+# (found 2026-12-25). build.gradle signs with the DEBUG key when the keystore
+# variable is missing, so a release lane stops here instead.
+def require_signing_env!
+  missing = %w[ANDROID_KEYSTORE_FILE ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD].reject { |name| credential(name) }
+  UI.user_error!("Release signing needs #{missing.join(', ')}") unless missing.empty?
+end
+
 platform :android do
   desc "Build release AAB and upload to a Play track (track: and release_status: choose which, and how)"
   lane :beta do |options|
@@ -60,17 +69,11 @@ platform :android do
     end
     UI.message("Will upload to the #{track} track as a #{release_status} release.")
 
-    props = {
-      "android.injected.signing.store.file" => ENV['ANDROID_KEYSTORE_FILE'],
-      "android.injected.signing.store.password" => ENV['ANDROID_KEYSTORE_PASSWORD'],
-      "android.injected.signing.key.alias" => ENV['ANDROID_KEY_ALIAS'],
-      "android.injected.signing.key.password" => ENV['ANDROID_KEY_PASSWORD'],
-    }
+    require_signing_env!
     gradle(
       task: "bundle",
       flavor: flavor,
       build_type: "Release",
-      properties: props,
     )
 
     # One package name for every flavor, matching `applicationId` in
@@ -158,16 +161,11 @@ platform :android do
   desc "Build release APK"
   lane :build_apk do |options|
     flavor = options[:flavor] || "production"
+    require_signing_env!
     gradle(
       task: "assemble",
       flavor: flavor,
       build_type: "Release",
-      properties: {
-        "android.injected.signing.store.file" => ENV['ANDROID_KEYSTORE_FILE'],
-        "android.injected.signing.store.password" => ENV['ANDROID_KEYSTORE_PASSWORD'],
-        "android.injected.signing.key.alias" => ENV['ANDROID_KEY_ALIAS'],
-        "android.injected.signing.key.password" => ENV['ANDROID_KEY_PASSWORD'],
-      },
     )
   end
 end
