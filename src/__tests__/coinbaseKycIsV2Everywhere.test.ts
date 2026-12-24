@@ -20,7 +20,6 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
 // reports errors in unrelated files (deployments.ts, fetchWithDeadline.ts).
 const fs = require('fs');
 const path = require('path');
-const {ethers} = require('ethers');
 const {settingsStore} = require('../stores/settingsStore');
 const {APP_ATTEST_ERROR_CODE} = require('../appAttest/appAttestError');
 const {ErrorCodes} = require('../constants/errorCodes');
@@ -134,7 +133,7 @@ describe('the action', () => {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const {actionCircuitsFor} = require('../screens/proof/actionCircuits');
     expect(actionCircuitsFor('coinbase_attestation')).toEqual(['coinbase_attestation']);
-    expect(actionCircuitsFor('giwa_attestation').sort()).toEqual(['dojang_playground', 'giwa_attestation']);
+    expect(actionCircuitsFor('giwa_attestation').sort()).toEqual(['binance_attestation', 'dojang_playground', 'giwa_attestation']);
   });
 });
 

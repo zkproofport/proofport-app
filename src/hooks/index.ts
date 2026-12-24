@@ -3,6 +3,8 @@ export type {UseLogsReturn} from './useLogs';
 export {useCoinbaseKyc} from './useCoinbaseKyc';
 export type {UseCoinbaseKycReturn, CoinbaseKycProofInputs} from './useCoinbaseKyc';
 export {useGiwaKyc} from './useGiwaKyc';
+export {useBinanceKyc} from './useBinanceKyc';
+export type {UseBinanceKycReturn, BinanceKycProofInputs} from './useBinanceKyc';
 export {useDojangPlayground} from './useDojangPlayground';
 export {useHumanPassport} from './useHumanPassport';
 export type {UseHumanPassportReturn, HumanPassportProofInputs} from './useHumanPassport';

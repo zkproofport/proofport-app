@@ -304,7 +304,8 @@ export function validateProofRequest(
     request.circuit === 'coinbase_country_attestation' ||
     request.circuit === 'giwa_attestation' ||
     request.circuit === 'dojang_playground' ||
-    request.circuit === 'human_passport_score'
+    request.circuit === 'human_passport_score' ||
+    request.circuit === 'binance_attestation'
   ) {
     // KYC-style circuits: userAddress is optional — app will connect wallet if not provided
     const inputs = request.inputs as CoinbaseKycInputs;
@@ -318,7 +319,8 @@ export function validateProofRequest(
         request.circuit === 'coinbase_country_attestation' ||
         request.circuit === 'giwa_attestation' ||
         request.circuit === 'dojang_playground' ||
-        request.circuit === 'human_passport_score') &&
+        request.circuit === 'human_passport_score' ||
+        request.circuit === 'binance_attestation') &&
       !inputs.scope
     ) {
       return {valid: false, error: 'Missing required scope parameter'};

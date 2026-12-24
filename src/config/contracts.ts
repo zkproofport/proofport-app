@@ -241,6 +241,9 @@ export const BROADCAST_PATHS: Record<CircuitName, ((chainId: number) => string) 
   // (DeployHumanPassportScore) is read only from the ref circuitArtifacts.ts
   // pins; the address is the per-environment row below, which core pins.
   human_passport_score: null,
+  // Binance KYC: null for Coinbase KYC v2's reason. The address is the
+  // per-environment row below, which core pins.
+  binance_attestation: null,
 };
 
 /**
@@ -358,6 +361,10 @@ export const CIRCUIT_DATA_VERSIONS: Record<CircuitName, number> = {
   // v2: Noir 1.0.0 / bb 6.0.0.
   // v3: OPRF nullifier (135 public inputs), OPRF_CIRCUITS_REF.
   human_passport_score: 3,
+  // v1: first release (133 public inputs, OPRF nullifier); read from
+  // BINANCE_CIRCUITS_REF in circuitArtifacts.ts, whose row carries the same
+  // version.
+  binance_attestation: 1,
 };
 
 /**
@@ -405,6 +412,14 @@ export const CIRCUIT_NETWORKS: Record<Environment, Record<CircuitName, NetworkCo
     rpcUrl: 'https://sepolia-rpc.giwa.io/',
     explorerUrl: 'https://sepolia-explorer.giwa.io',
   };
+  // The verifier's chain. The token itself is read on BNB Smart Chain
+  // mainnet in every build (src/config/holdingSources.ts).
+  const BSC_TESTNET: NetworkConfig = {
+    chainId: 97,
+    name: 'BNB Smart Chain Testnet',
+    rpcUrl: 'https://bsc-testnet-dataseed.bnbchain.org',
+    explorerUrl: 'https://testnet.bscscan.com',
+  };
   const testnetish = (coinbaseChain: NetworkConfig): Record<CircuitName, NetworkConfig> => ({
     coinbase_attestation: coinbaseChain,
     coinbase_country_attestation: coinbaseChain,
@@ -415,6 +430,7 @@ export const CIRCUIT_NETWORKS: Record<Environment, Record<CircuitName, NetworkCo
     // Verified where Coinbase is. The score is read on the chain the person
     // chose (one of Human Passport's six mainnets), not here.
     human_passport_score: coinbaseChain,
+    binance_attestation: BSC_TESTNET,
   });
 
   return {
@@ -462,6 +478,8 @@ export const FALLBACK_VERIFIERS: Record<Environment, Record<CircuitName, string>
     giwa_attestation: '0x55E7b9d9F2E9ac0080B668514eE01F15b686bfCE',
     dojang_playground: '0xC1c42ade7C31aFDf99FbaEDF97dA5b07fCCba724',
     human_passport_score: '0x223e372553739678365486a3Ded05310B5BCbc0C',
+    // BSC testnet, deployed 2026-12-24 (DeployBinanceAttestation), the contract core pins.
+    binance_attestation: '0x07fbD7Ec04a30e52bcF63d7BEB89af7248e21446',
   },
   staging: {
     coinbase_attestation: '0xe78fCDc7562ce3afCEadaF29f4b8B96DC997C01A',
@@ -470,6 +488,8 @@ export const FALLBACK_VERIFIERS: Record<Environment, Record<CircuitName, string>
     giwa_attestation: '0x55E7b9d9F2E9ac0080B668514eE01F15b686bfCE',
     dojang_playground: '0xC1c42ade7C31aFDf99FbaEDF97dA5b07fCCba724',
     human_passport_score: '0x223e372553739678365486a3Ded05310B5BCbc0C',
+    // BSC testnet, deployed 2026-12-24 (DeployBinanceAttestation), the contract core pins.
+    binance_attestation: '0x07fbD7Ec04a30e52bcF63d7BEB89af7248e21446',
   },
   production: {
     // Base mainnet, nargo 1.0.0-beta.19 / bb 4.2.0-aztecnr-rc.2 contracts. Core
@@ -491,5 +511,7 @@ export const FALLBACK_VERIFIERS: Record<Environment, Record<CircuitName, string>
     // Human Passport score, Base mainnet, deployed 2026-10-30
     // (broadcast/DeployHumanPassportScore.s.sol/8453), the contract core pins.
     human_passport_score: '0x2d055c42a2B0c1024aC4aa83b4995fc8fD45662e',
+    // Testnet-only, like GIWA.
+    binance_attestation: '0x07fbD7Ec04a30e52bcF63d7BEB89af7248e21446',
   },
 };

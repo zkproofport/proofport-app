@@ -74,6 +74,15 @@ const CATALOG: Readonly<Record<CircuitName, CatalogDetails>> = {
     groupKey: 'host.proof.laboratory.giwa.sectionTitle',
     open: navigation => navigation.navigate('ActionInput', {circuit: 'dojang_playground'}),
   },
+  binance_attestation: {
+    surface: 'laboratory', purpose: 'identity', icon: 'document',
+    titleKey: 'host.proof.laboratory.binance.title',
+    descriptionKey: 'host.proof.laboratory.binance.description',
+    providerKey: 'host.proof.laboratory.binance.provider',
+    badgeKey: 'host.proof.laboratory.beta',
+    groupKey: 'host.proof.laboratory.binance.sectionTitle',
+    open: navigation => navigation.navigate('ActionInput', {circuit: 'binance_attestation'}),
+  },
 };
 
 const normalizeSearch = (value: string) => value.normalize('NFKC').toLowerCase();

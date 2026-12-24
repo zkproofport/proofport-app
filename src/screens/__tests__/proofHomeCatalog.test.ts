@@ -192,7 +192,7 @@ describe('the active laboratory', () => {
     mockLocale = locale;
     const {LaboratoryScreen} = require('../proof/LaboratoryScreen');
     act(() => {screen = create(React.createElement(LaboratoryScreen));});
-    expect(visibleProofs()).toEqual(['giwa_attestation', 'dojang_playground']);
+    expect(visibleProofs()).toEqual(['giwa_attestation', 'dojang_playground', 'binance_attestation']);
     for (const id of visibleProofs()) {
       expect(node(`proof-card-${id}`).props.disabled).not.toBe(true);
       press(`proof-card-${id}`);
@@ -200,6 +200,7 @@ describe('the active laboratory', () => {
     expect(mockNavigate.mock.calls).toEqual([
       ['ActionInput', {circuit: 'giwa_attestation'}],
       ['ActionInput', {circuit: 'dojang_playground'}],
+      ['ActionInput', {circuit: 'binance_attestation'}],
     ]);
     expect(mockUpdateSettings).not.toHaveBeenCalled();
     expect(JSON.stringify(screen.toJSON())).not.toContain('host.proof.');
@@ -244,7 +245,7 @@ describe('the Laboratory switch on the Proof tab', () => {
     renderHome();
     for (const query of ['GIWA', '기와', 'Dojang', 'Playground']) {
       search(query);
-      expect(visibleProofs().filter(id => /giwa|dojang/.test(id))).toEqual([]);
+      expect(visibleProofs().filter(id => /giwa|dojang|binance/.test(id))).toEqual([]);
     }
   });
 

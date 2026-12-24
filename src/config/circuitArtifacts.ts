@@ -205,6 +205,13 @@ export const SRS_2_21_BYTES = 134_217_940;
 /** Upper bound on one published .srs part. */
 export const SRS_PART_MAX_BYTES = 64 * 1024 * 1024;
 
+/**
+ * The zkproofport/circuits commit carrying binance_attestation's CI-built
+ * files. A full 40-hex commit, never a branch. Empty ends every Binance KYC
+ * download at requireArtifactRef's error naming this constant.
+ */
+export const BINANCE_CIRCUITS_REF: string = '0ead3c5863ee606ab6714314e3d1d4313dbf90f1';
+
 export interface CircuitArtifactSource {
   /** Which statement signer this circuit takes (src/config/signerPlatform.ts). */
   variant: StatementSignerVariant;
@@ -231,7 +238,13 @@ export interface CircuitArtifactSource {
   srsParts: number | null;
 }
 
-type PerVariant = Readonly<Record<StatementSignerVariant, CircuitArtifactSource>>;
+/**
+ * One source per statement signer. The iPhone's is always there; a circuit
+ * with no Android package has no Android key, and asking for one throws.
+ */
+type PerVariant = Readonly<
+  {app_attest: CircuitArtifactSource} & Partial<Record<Exclude<StatementSignerVariant, 'app_attest'>, CircuitArtifactSource>>
+>;
 
 /*
  * OPRF nullifier (2026-11-20): every wallet credential row (Coinbase KYC and
@@ -410,6 +423,23 @@ export const CIRCUIT_ARTIFACT_SOURCES: Readonly<Partial<Record<CircuitName, PerV
     dataVersions: {app_attest: 5, android: 6, android_factory: 7},
     publicInputCount: 101,
   }),
+  // Binance KYC: one package, signed for by App Attest. There is no Android
+  // row on purpose: artifactSourceFor then throws naming the variant, and the
+  // proof screen refuses before that (E2029, src/appAttest/holdingStatement.ts).
+  binance_attestation: Object.freeze({
+    app_attest: Object.freeze({
+      variant: 'app_attest',
+      ref: BINANCE_CIRCUITS_REF,
+      refName: 'BINANCE_CIRCUITS_REF',
+      basePath: 'binance-attestation/target',
+      vkPath: 'binance-attestation/target/vk',
+      vkFileName: 'vk',
+      remoteFileName: 'binance_attestation',
+      dataVersion: 1,
+      publicInputCount: 133,
+      srsParts: null,
+    }),
+  }),
 });
 
 
@@ -579,7 +609,7 @@ export function requireArtifactRef(source: CircuitArtifactSource): string {
 export function sharedArtifactRef(circuit: string): string | undefined {
   const row = ownRow(circuit);
   if (!row) return undefined;
-  const refs = new Set([row.app_attest, row.android, row.android_factory].map(requireArtifactRef));
+  const refs = new Set(Object.values(row).map(requireArtifactRef));
   return refs.size === 1 ? [...refs][0] : undefined;
 }
 

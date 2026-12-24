@@ -23,6 +23,8 @@ export {
   checkDojangIssuanceTx,
   DojangIssuanceError,
 } from './dojangPlayground';
+export {verifyBinanceMintTx} from './binanceKyc';
+export {TokenHoldingError} from './tokenHolding';
 export * from './circuitDownload';
 export {circuitAbiParameterNames} from './circuitAbi';
 export { getCircuitIcon, getCircuitDisplayName } from './circuit';

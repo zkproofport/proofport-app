@@ -83,14 +83,14 @@ function codeOf(file: string): string {
 }
 
 describe('the identifiers come from the published SDK', () => {
-  it('CONTRACT: the SDK is the list — five canonical ids, none of them hyphenated', () => {
+  it('CONTRACT: the SDK is the list — seven canonical ids, none of them hyphenated', () => {
     /*
      * Not an assertion about the SDK's content so much as a statement of what
      * every other case here is measured against. If this number changes, a
      * circuit was added or removed upstream and the cases below say which of
      * this app's tables have not caught up.
      */
-    expect(ALL_CIRCUIT_IDS.length).toBe(6);
+    expect(ALL_CIRCUIT_IDS.length).toBe(7);
     for (const id of ALL_CIRCUIT_IDS) {
       expect([id, /^[a-z][a-z0-9_]*$/.test(id)]).toEqual([id, true]);
     }
@@ -140,7 +140,7 @@ describe('the identifiers come from the published SDK', () => {
     // the one door above.
     //  - on-chain verification: the shared verifier every proof hook calls
     //  - the OPRF client, pinned key hashes and public-input layouts: src/oprf,
-    //    the four wallet builders (the OprfCircuitInputs type), the proof
+    //    the wallet builders (the OprfCircuitInputs type), the proof
     //    screen (the relay answer's nullifier) and the OpenStoa topic relay
     //  - signal_hash: utils/signalHash.ts
     const rootImporters = importersOf(/'@zkproofport-app\/core'/);
@@ -155,6 +155,8 @@ describe('the identifiers come from the published SDK', () => {
       path.join('oprf', 'requestNames.ts'),
       path.join('oprf', 'shamir.ts'),
       path.join('screens', 'proof', 'ProofGenerationScreen.tsx'),
+      path.join('utils', 'binanceKyc.ts'),
+      path.join('utils', 'binanceStatementInputs.ts'),
       path.join('utils', 'coinbaseKyc.ts'),
       path.join('utils', 'dojangPlayground.ts'),
       path.join('utils', 'giwaKyc.ts'),

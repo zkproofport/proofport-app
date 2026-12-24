@@ -118,17 +118,22 @@ describe('standalone GIWA action input', () => {
     });
   });
 
-  it('offers both action-binding circuits, each signing for GIWA Sepolia', async () => {
+  it('offers the action-binding Laboratory circuits, each signing for its own chain', async () => {
     await mount(ActionInputScreen);
     const select = tree.root.findAllByType('Select' as never).find(s => s.props.label === 'host.proof.actionInput.circuitLabel');
     expect(select).toBeDefined();
-    expect(select!.props.options.map((o: {value: string}) => o.value)).toEqual(['giwa_attestation', 'dojang_playground']);
+    expect(select!.props.options.map((o: {value: string}) => o.value)).toEqual(['giwa_attestation', 'dojang_playground', 'binance_attestation']);
     expect(generateAction().domain.chainId).toBe(91342);
 
     act(() => select!.props.onChange('dojang_playground'));
     const action = generateAction();
     expect(mockNavigate.mock.calls.at(-1)![1].circuitId).toBe('dojang_playground');
     expect(action.domain.chainId).toBe(91342);
+
+    act(() => select!.props.onChange('binance_attestation'));
+    const binance = generateAction();
+    expect(mockNavigate.mock.calls.at(-1)![1].circuitId).toBe('binance_attestation');
+    expect(binance.domain.chainId).toBe(97);
   });
 
   it('opens action inputs directly from the Dojang Playground card', async () => {

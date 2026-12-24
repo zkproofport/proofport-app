@@ -85,15 +85,15 @@ function addChainParams(circuit: CircuitName) {
 
 /**
  * The chain's gas token. Exported because the wallet-connection session needs
- * the same answer when it declares which chains it wants. Every chain this app
- * touches pays gas in ether; a chain missing here is an error, not ether by
- * default.
+ * the same answer when it declares which chains it wants. A chain missing
+ * here is an error, not ether by default.
  */
 const NATIVE_CURRENCIES = new Map([
   [1, {name: 'Ether', symbol: 'ETH', decimals: 18}],
   [8453, {name: 'Ether', symbol: 'ETH', decimals: 18}],
   [84532, {name: 'Ether', symbol: 'ETH', decimals: 18}],
   [91342, {name: 'Ether', symbol: 'ETH', decimals: 18}],
+  [97, {name: 'BNB', symbol: 'tBNB', decimals: 18}],
 ]);
 
 export function nativeCurrencyFor(chainId: number) {

@@ -122,22 +122,23 @@ afterEach(async () => {
 });
 
 describe('wallet presentation preserves the binding and live-session distinction', () => {
-  it('renders one Coinbase group for KYC and Country, and separate GIWA, Dojang Playground and Human Passport groups', async () => {
+  it('renders one Coinbase group for KYC and Country, and separate Binance, GIWA, Dojang Playground and Human Passport groups', async () => {
     await render();
     const rows = screen!.root.findAll(item => typeof item.type === 'string' && item.props.testID?.startsWith('wallet-binding-'));
-    expect(rows.map(row => row.props.testID).sort()).toEqual(['wallet-binding-coinbase', 'wallet-binding-dojang', 'wallet-binding-giwa', 'wallet-binding-human_passport']);
+    expect(rows.map(row => row.props.testID).sort()).toEqual(['wallet-binding-binance', 'wallet-binding-coinbase', 'wallet-binding-dojang', 'wallet-binding-giwa', 'wallet-binding-human_passport']);
     expect(textOf(findNode('wallet-binding-dojang'))).toContain('Dojang Playground');
     const coinbase = textOf(findNode('wallet-binding-coinbase'));
     for (const name of ['Coinbase KYC', 'Coinbase Country']) expect(coinbase).toContain(name);
     expect(textOf(screen!.root)).not.toMatch(/OIDC Domain/);
   });
 
-  it.each([false, 'true', undefined])('hides the Laboratory-only GIWA and Dojang wallets while the Laboratory is %j, keeping Coinbase', async laboratory => {
+  it.each([false, 'true', undefined])('hides the Laboratory-only GIWA, Dojang and Binance wallets while the Laboratory is %j, keeping Coinbase', async laboratory => {
     mockLaboratory = laboratory;
     await render();
     expect(hasNode('wallet-binding-coinbase')).toBe(true);
     expect(hasNode('wallet-binding-giwa')).toBe(false);
     expect(hasNode('wallet-binding-dojang')).toBe(false);
+    expect(hasNode('wallet-binding-binance')).toBe(false);
   });
 
   it('keeps a hidden GIWA binding and shows it again when the Laboratory is turned back on', async () => {

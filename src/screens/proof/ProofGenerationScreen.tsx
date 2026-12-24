@@ -23,7 +23,7 @@ import {
   LiveLogsPanel,
   type StepData,
 } from '../../components/ui';
-import {useCoinbaseKyc, useCoinbaseCountry, useOidcDomain, useGiwaKyc, useDojangPlayground, useHumanPassport, useGoogleAuth, useMicrosoftAuth, useWallet, useLogs, useDeepLink, useSettings} from '../../hooks';
+import {useCoinbaseKyc, useCoinbaseCountry, useOidcDomain, useGiwaKyc, useDojangPlayground, useHumanPassport, useBinanceKyc, useGoogleAuth, useMicrosoftAuth, useWallet, useLogs, useDeepLink, useSettings} from '../../hooks';
 import {findHumanPassportScore, HumanPassportError, preselectPassportChain, surveyHumanPassportChains, type ChainScoreState, type PassportIssuance} from '../../utils/humanPassport';
 import {HUMAN_PASSPORT_CHAIN_IDS, humanPassportChain, humanPassportScoreUnits} from '../../config/circuitIds';
 import {HumanPassportChainPicker} from '../../components/HumanPassportChainPicker';
@@ -47,7 +47,6 @@ import {getVerifierAddressSync, getNetworkConfigForCircuit, canonicalCircuitId, 
 import {getCircuitDisplayName} from '../../utils/circuit';
 // Wallet-cache logic now lives in useCircuitWalletGate.
 import type {CoinbaseKycInputs, CoinbaseCountryInputs} from '../../utils/deeplink';
-import {ethers} from 'ethers';
 import {clearActiveProofRequest} from '../../stores/activeProofRequestStore';
 import {DETAILS_STAY_IN_LOGS, ErrorCodes, type ErrorCode} from '../../constants/errorCodes';
 import {showGlobalError} from '../../utils/errorBridge';
@@ -57,6 +56,10 @@ import {WALLET_RECONNECT_CODE} from '../../utils/walletReconnect';
 import {AppAttestError} from '../../appAttest/appAttestError';
 import {AttestationNotLiveError} from '../../utils/easAttestationStatus';
 import {prepareGiwaStatement, type GiwaStatementWitness} from '../../appAttest/giwaStatement';
+import {prepareHoldingStatement, requireHoldingPlatform} from '../../appAttest/holdingStatement';
+import {requireTokenHolding, TokenHoldingError} from '../../utils/tokenHolding';
+import {findMintTransaction} from '../../utils/binanceMintSearch';
+import {verifyBinanceMintTx} from '../../utils/binanceKyc';
 import type {DeviceCheckReason} from '../../appAttest/deviceCheckReasons';
 import {prepareCoinbaseCountryStatement, prepareCoinbaseKycStatement, type CoinbaseStatementWitness} from '../../appAttest/coinbaseKycStatement';
 import {attestedCountryOfTx} from '../../utils/attestCountryTx';
@@ -152,7 +155,7 @@ type NavigationProp = NativeStackNavigationProp<ProofStackParamList, 'ProofGener
  * proof under another proof's heading. Everything is keyed by the canonical id now, and the
  * translation happens once, in `canonicalCircuitId`.
  */
-type ProofFlow = 'coinbase' | 'country' | 'oidc' | 'giwa' | 'dojang' | 'passport';
+type ProofFlow = 'coinbase' | 'country' | 'oidc' | 'giwa' | 'dojang' | 'passport' | 'binance';
 
 const FLOW_OF_CANONICAL: Record<CircuitName, ProofFlow> = {
   coinbase_attestation: 'coinbase',
@@ -161,6 +164,7 @@ const FLOW_OF_CANONICAL: Record<CircuitName, ProofFlow> = {
   giwa_attestation: 'giwa',
   dojang_playground: 'dojang',
   human_passport_score: 'passport',
+  binance_attestation: 'binance',
 };
 
 /** Title / description i18n keys, keyed canonically so no id can miss them. */
@@ -188,6 +192,10 @@ const CIRCUIT_TEXT: Record<CircuitName, {title: string; description: string}> = 
   human_passport_score: {
     title: 'host.proof.generation.humanPassportTitle',
     description: 'host.proof.generation.humanPassportDescription',
+  },
+  binance_attestation: {
+    title: 'host.proof.generation.binanceKycTitle',
+    description: 'host.proof.generation.binanceKycDescription',
   },
 };
 
@@ -249,6 +257,8 @@ const FLOW_STEP_ERROR_CODE: Record<ProofFlow, Partial<Record<HookStepId, ErrorCo
   // `validate` re-checks the score found before signing; the lookup itself
   // reports its own code (E2021-E2023, E3001) before the hook runs.
   passport: {validate: 'E2021'},
+  // The issuing transaction did not check out.
+  binance: {validate: 'E2028'},
 };
 
 export function errorCodeForStep(flow: ProofFlow, stepId: string): ErrorCode {
@@ -472,6 +482,7 @@ export const ProofGenerationScreen: React.FC = () => {
   const isOidc = flow === 'oidc';
   const isGiwa = flow === 'giwa';
   const isDojang = flow === 'dojang';
+  const isBinance = flow === 'binance';
   const isPassport = flow === 'passport';
   const oidcProvider = (proofRequest?.inputs as {provider?: string} | undefined)?.provider || route.params?.domainInput?.provider;
 
@@ -481,6 +492,7 @@ export const ProofGenerationScreen: React.FC = () => {
   const giwaHook = useGiwaKyc();
   const dojangHook = useDojangPlayground();
   const passportHook = useHumanPassport();
+  const binanceHook = useBinanceKyc();
   const googleAuth = useGoogleAuth();
   const microsoftAuth = useMicrosoftAuth();
   const generateKycProof = kycHook.generateProofWithSteps;
@@ -489,6 +501,7 @@ export const ProofGenerationScreen: React.FC = () => {
   const generateGiwaProof = giwaHook.generateProofWithSteps;
   const generateDojangProof = dojangHook.generateProofWithSteps;
   const generatePassportProof = passportHook.generateProofWithSteps;
+  const generateBinanceProof = binanceHook.generateProofWithSteps;
   const googleReady = googleAuth.isReady;
   const microsoftReady = microsoftAuth.isReady;
   const promptGoogleSignIn = googleAuth.promptSignIn;
@@ -503,6 +516,7 @@ export const ProofGenerationScreen: React.FC = () => {
     giwa: giwaHook,
     dojang: dojangHook,
     passport: passportHook,
+    binance: binanceHook,
   } satisfies Record<ProofFlow, unknown>;
   const hook = flow ? HOOK_OF_FLOW[flow] : kycHook;
 
@@ -518,6 +532,7 @@ export const ProofGenerationScreen: React.FC = () => {
     giwaHook.resetProofCache();
     dojangHook.resetProofCache();
     passportHook.resetProofCache();
+    binanceHook.resetProofCache();
   }
 
   const {account, isReady: isWalletReady, connect: connectWallet, disconnect: disconnectWallet, getProvider} = useWallet(addLog);
@@ -1269,6 +1284,75 @@ export const ProofGenerationScreen: React.FC = () => {
       // The gate already resolved the wallet for this circuit.
       const walletAddress = gatedAddress as string;
 
+      if (isBinance) {
+        // Every refusal here is a TokenHoldingError with its own code (E2027
+        // not held, E2028 the issuing record, E2029 not an iPhone, E3002 the
+        // lookup did not finish), reported by the catch below.
+        requireHoldingPlatform();
+        const deep = proofRequest?.inputs as {scope?: string; action?: TypedAction} | undefined;
+        const scopeStr = route.params?.scope ?? deep?.scope ?? 'proofport:binance-kyc';
+        const oprfDomain = oprfDomainFor(scopeStr);
+        if (oprfDomain === null) return;
+        const action = route.params?.action ?? deep?.action;
+
+        addLog('=== Reading the Binance token ===');
+        let mint: Awaited<ReturnType<typeof findMintTransaction>>;
+        let tokenId: string;
+        try {
+          const holding = await timer.step('token lookup', () => requireTokenHolding(walletAddress, {log: addLog}));
+          tokenId = holding.tokenId;
+          mint = await timer.step('issuing transaction lookup', () => findMintTransaction(walletAddress, holding, {log: addLog}));
+          verifyBinanceMintTx(mint.rawTransaction, walletAddress);
+        } catch (e) {
+          // "This wallet holds none" is an answer about the wallet, so the
+          // picker offers another; anything else is not.
+          if (e instanceof TokenHoldingError && e.kind === 'not_held') {
+            addLog(e.message);
+            failAttempt({
+              code: e.code,
+              error: e.message,
+              inline: `[${e.code}] ${t(`host.errors.${e.code}.description`, {defaultValue: ErrorCodes[e.code].description})}`,
+            });
+            await recordLookupFailure(configName, walletAddress);
+            return;
+          }
+          throw e;
+        }
+
+        const provider = await getProvider();
+        if (!provider) {
+          addLog('No wallet provider available');
+          failAttempt({code: 'E4001', error: 'No wallet provider available'});
+          return;
+        }
+
+        addLog('=== Device signer: reading the token again and signing the statement ===');
+        const witness = await timer.step('device: holding statement', () => prepareHoldingStatement({
+          walletAddress,
+          scopeString: scopeStr,
+          requestId: attemptRequestId,
+          action,
+          tokenId,
+          log: addLog,
+        }));
+        await generateBinanceProof(
+          {
+            userAddress: walletAddress,
+            rawTransaction: mint.rawTransaction,
+            scopeString: scopeStr,
+            requestId: attemptRequestId,
+            oprfDomain,
+            action,
+            appAttest: {witness},
+          },
+          {
+            request: promptingRequest((method, params) => provider.send(method, params), setWalletPrompt),
+          },
+          addLog,
+        );
+        return;
+      }
+
       if (isDojang) {
         addLog('=== Searching for a Dojang Playground issuance ===');
         let issuance: Awaited<ReturnType<typeof findDojangPlaygroundIssuance>>;
@@ -1646,9 +1730,10 @@ export const ProofGenerationScreen: React.FC = () => {
       // Device-signer failures carry the code for their cause (unsupported
       // device, an Android chain the circuit refuses, revoked, Apple
       // unreachable, ...).
-      if (error instanceof AttestationNotLiveError) {
+      if (error instanceof AttestationNotLiveError || error instanceof TokenHoldingError) {
         // Revoked / expired / missing / unread, from a device statement's
-        // fresh read of the attestation (GIWA KYC, Dojang Playground).
+        // fresh read of the attestation (GIWA KYC, Dojang Playground) or of
+        // the token (Binance KYC).
         failAttempt({
           code: error.code,
           error: msg,
@@ -1663,9 +1748,9 @@ export const ProofGenerationScreen: React.FC = () => {
       setIsSearching(false);
     }
   }, [runWalletGate, recordLookupFailure, addLog, clearLogs, getProvider,
-    generateKycProof, generateCountryProof, generateOidcProof, generateGiwaProof, generateDojangProof, generatePassportProof,
+    generateKycProof, generateCountryProof, generateOidcProof, generateGiwaProof, generateDojangProof, generatePassportProof, generateBinanceProof,
     googleReady, microsoftReady, promptGoogleSignIn, promptMicrosoftSignIn,
-    isCountry, isOidc, isGiwa, isDojang, isPassport, proofRequest, route.params, openPassportPicker,
+    isCountry, isOidc, isGiwa, isDojang, isPassport, isBinance, proofRequest, route.params, openPassportPicker,
     surveyPassportChains, refusedFor, markHistoryFailed, endAttemptTiming,
     circuitId, canonical, flow, account, failAttempt, cancelAttempt, t]);
 

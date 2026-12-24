@@ -57,7 +57,6 @@ const {CIRCUITS_BRANCH, CIRCUIT_DATA_VERSIONS, FALLBACK_VERIFIERS} = require('..
 const {circuitsRef, fetchDeploymentAddress, getVerifierAddress, syncDeployments} = require('../deployments');
 const {__setAndroidChainKindForTests} = require('../signerPlatform');
 const {circuitBaseUrl, downloadCircuitFiles, __resetCircuitManifestCache} = require('../../utils/circuitDownload');
-const {cacheNeedsInvalidation} = require('../../utils/cacheInvalidation');
 /* eslint-enable @typescript-eslint/no-var-requires */
 
 const {
@@ -74,6 +73,8 @@ const RAW = 'https://raw.githubusercontent.com/zkproofport/circuits';
 const ENVS = ['development', 'staging', 'production'] as const;
 const LAB = ['giwa_attestation', 'dojang_playground'] as const;
 const VARIANTS = ['app_attest', 'android', 'android_factory'] as const;
+/** The phones a circuit has a package for: Binance KYC is proved on iPhone only. */
+const variantsOf = (id: string) => (id === 'binance_attestation' ? (['app_attest'] as const) : VARIANTS);
 /** circuits main on 2026-11-17; every file the app fetched from main that day is byte-identical here. */
 const VERIFIED_MAIN_COMMIT = '9651df892c28fbeb9331ebc5358abfdf062c7c42';
 /** circuits 9993bc5: GIWA KYC / Dojang Playground v2, CI-built from 951f273 (2026-11-27). */
@@ -133,7 +134,7 @@ describe('the pin', () => {
 
   it("LAB_CIRCUITS_REF (v1's files) is read by no row of any circuit since v2", () => {
     for (const id of ALL_CIRCUIT_IDS) {
-      for (const v of VARIANTS) {
+      for (const v of variantsOf(id)) {
         expect([id, v, CIRCUIT_ARTIFACT_SOURCES[id][v].refName]).not.toEqual([id, v, 'LAB_CIRCUITS_REF']);
         expect([id, v, CIRCUIT_ARTIFACT_SOURCES[id][v].ref]).not.toEqual([id, v, LAB_CIRCUITS_REF]);
       }
@@ -177,9 +178,32 @@ describe('the pin', () => {
   });
 });
 
+describe('Binance KYC: one iPhone package', () => {
+  it('has no Android row, and an Android phone is refused by name instead of given the iPhone files', () => {
+    expect(Object.keys(CIRCUIT_ARTIFACT_SOURCES.binance_attestation)).toEqual(['app_attest']);
+    for (const v of ['android', 'android_factory'] as const) {
+      onVariant(v);
+      expect(() => artifacts.circuitArtifactSource('binance_attestation')).toThrow(/binance_attestation/);
+    }
+  });
+
+  it.each(ENVS)('%s: with an empty ref nothing is fetched and the error names the constant to set', async env => {
+    const ref = CIRCUIT_ARTIFACT_SOURCES.binance_attestation.app_attest.ref;
+    if (ref !== '') {
+      expect(ref).toMatch(/^[0-9a-f]{40}$/);
+      return;
+    }
+    const fetchMock = github();
+    await expect(circuitBaseUrl('binance_attestation', env)).rejects.toThrow(/BINANCE_CIRCUITS_REF is empty/);
+    await expect(downloadCircuitFiles('binance_attestation', env, undefined, () => {})).rejects.toThrow(/BINANCE_CIRCUITS_REF is empty/);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mockDownloads).toEqual([]);
+  });
+});
+
 describe('every circuit, every variant, every environment', () => {
-  it('the Laboratory list is exactly GIWA and the Dojang Playground (so the cases below are not vacuous)', () => {
-    expect([...MAIN_BRANCH_CIRCUIT_IDS].sort()).toEqual([...LAB].sort());
+  it('the Laboratory list is exactly GIWA, the Dojang Playground and Binance KYC (so the cases below are not vacuous)', () => {
+    expect([...MAIN_BRANCH_CIRCUIT_IDS].sort()).toEqual([...LAB, 'binance_attestation'].sort());
   });
 
   it("every id in core's circuit list has a pinned row (a new circuit fails here until it has one)", () => {
@@ -187,13 +211,13 @@ describe('every circuit, every variant, every environment', () => {
     expect(ALL_CIRCUIT_IDS.filter((id: string) => !hasPinnedArtifactSource(id))).toEqual([]);
   });
 
-  it('every row of every variant names a full commit or a version tag, never a branch (or is the empty OPRF ref, refused by name)', () => {
+  it('every row of every variant names a full commit or a version tag, never a branch (or is an empty OPRF or Binance ref, refused by name)', () => {
     const refs: string[] = [];
     for (const id of ALL_CIRCUIT_IDS) {
-      for (const v of VARIANTS) {
+      for (const v of variantsOf(id)) {
         const row = CIRCUIT_ARTIFACT_SOURCES[id][v];
-        if (row.refName === 'OPRF_CIRCUITS_REF' && row.ref === '') {
-          expect(() => requireArtifactRef(row)).toThrow(/OPRF_CIRCUITS_REF is empty/);
+        if (['OPRF_CIRCUITS_REF', 'BINANCE_CIRCUITS_REF'].includes(row.refName) && row.ref === '') {
+          expect(() => requireArtifactRef(row)).toThrow(new RegExp(`${row.refName} is empty`));
           refs.push('');
           continue;
         }
@@ -203,14 +227,15 @@ describe('every circuit, every variant, every environment', () => {
         expect(ref).not.toBe(CIRCUITS_BRANCH);
       }
     }
-    expect(refs).toHaveLength(ALL_CIRCUIT_IDS.length * VARIANTS.length);
+    // Every circuit on every phone, less Binance KYC's two Android packages.
+    expect(refs).toHaveLength(ALL_CIRCUIT_IDS.length * VARIANTS.length - 2);
   });
 
   it.each(ENVS)('%s: no circuit base URL on this iPhone build is main or the environment ref', async env => {
     github();
     for (const id of ALL_CIRCUIT_IDS) {
       if (artifacts.circuitArtifactSource(id).ref === '') {
-        await expect(circuitBaseUrl(id, env)).rejects.toThrow(/OPRF_CIRCUITS_REF is empty/);
+        await expect(circuitBaseUrl(id, env)).rejects.toThrow(new RegExp(`${artifacts.circuitArtifactSource(id).refName} is empty`));
         continue;
       }
       const url = await circuitBaseUrl(id, env);

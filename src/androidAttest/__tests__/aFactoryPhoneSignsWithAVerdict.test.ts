@@ -243,6 +243,7 @@ describe("the proof callback's signerVariant", () => {
   it('which circuits are per-signer comes from the artifact table, and an unknown id is an error', () => {
     const perSigner = ALL_CIRCUIT_IDS.filter((id: string) => circuitHasPerSignerPackages(id));
     expect(perSigner.sort()).toEqual([
+      'binance_attestation',
       'coinbase_attestation',
       'coinbase_country_attestation',
       'dojang_playground',

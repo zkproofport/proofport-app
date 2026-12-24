@@ -29,6 +29,7 @@ const PRESENTATIONS = {
   giwa_attestation: {icon: 'identity', section: 'giwa', fields: [], requirement: 'giwa.requirement'},
   dojang_playground: {icon: 'identity', section: 'dojangPlayground', fields: [], requirement: 'dojangPlayground.requirement'},
   human_passport_score: {icon: 'identity', section: 'humanPassport', fields: ['minScore'], requirement: 'humanPassport.requirement'},
+  binance_attestation: {icon: 'identity', section: 'binance', fields: [], requirement: 'binance.requirement'},
 } satisfies Record<CircuitName, PresentationDefinition>;
 
 const FIELD_LABELS: Record<ConditionField, string> = {

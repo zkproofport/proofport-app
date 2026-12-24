@@ -157,8 +157,8 @@ describe('the proof screen', () => {
 
   it('passes that id to every wallet circuit and every device statement', () => {
     // History, then Dojang (statement + hook), Human Passport, Country (statement + hook),
-    // GIWA (statement + hook), KYC (statement + hook).
-    expect(screen.split('requestId: attemptRequestId,').length - 1).toBe(10);
+    // GIWA (statement + hook), KYC (statement + hook), Binance KYC (statement + hook).
+    expect(screen.split('requestId: attemptRequestId,').length - 1).toBe(12);
   });
 
 });

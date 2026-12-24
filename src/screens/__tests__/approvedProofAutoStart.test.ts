@@ -47,7 +47,7 @@ jest.mock('../../oidc/oidcAppSigner', () => ({
 }));
 jest.mock('../../hooks', () => ({
   useCoinbaseKyc: () => mockProofHook(), useCoinbaseCountry: () => mockProofHook(),
-  useOidcDomain: () => mockProofHook(), useGiwaKyc: () => mockProofHook(), useDojangPlayground: () => mockProofHook(), useHumanPassport: () => mockProofHook(),
+  useOidcDomain: () => mockProofHook(), useGiwaKyc: () => mockProofHook(), useDojangPlayground: () => mockProofHook(), useHumanPassport: () => mockProofHook(), useBinanceKyc: () => mockProofHook(),
   useGoogleAuth: () => ({isReady: true, promptSignIn: mockSignIn}),
   useMicrosoftAuth: () => ({isReady: true, promptSignIn: mockSignIn}),
   useWallet: () => ({account: null, isReady: false, getProvider: mockNoop, connect: mockNoop, disconnect: mockNoop}),

@@ -35,10 +35,11 @@
       "defaultNetwork": "기본 네트워크",
       "networkBase": "Base",
       "networkGiwa": "기와 테스트넷",
+      "networkBnb": "BNB 스마트 체인 테스트넷",
       "autoSaveProofs": "증명 이력 남기기",
       "confirmBeforeGenerate": "생성 전 확인",
       "laboratoryEnabled": "실험실",
-      "laboratoryEnabledHint": "증명 탭에 GIWA, Dojang 증명을 보여 줍니다.",
+      "laboratoryEnabledHint": "증명 탭에 GIWA, Dojang, 바이낸스 증명을 보여 줍니다.",
       "showLiveLogs": "라이브 로그 표시",
       "exportProofHistory": "증명 기록 내보내기",
       "clearLocalData": "증명 기록 삭제",
@@ -303,6 +304,7 @@
         "copiedMessage": "증명 해시가 클립보드에 복사됐어요",
         "viewEASScan": "EAS Scan에서 보기",
         "viewGiwaExplorer": "GIWA 익스플로러에서 보기",
+        "viewBnbExplorer": "BscScan에서 보기",
         "generateAnother": "다른 증명 생성하기",
         "stackTitle": "증명 완료",
         "done": "완료",
@@ -334,6 +336,8 @@
         "stackTitle": "증명 생성",
         "dojangPlaygroundTitle": "Dojang Playground 증명",
         "dojangPlaygroundDescription": "GIWA Playground에서 이 지갑으로 직접 발급한 Dojang을 GIWA Sepolia 영지식 증명으로 생성해요. 발급에 사용한 지갑을 연결해 주세요.",
+        "binanceKycTitle": "바이낸스 KYC 인증",
+        "binanceKycDescription": "지갑이 바이낸스 인증 토큰(BABT)을 가지고 있음을 지갑 주소를 드러내지 않고 영지식 증명으로 생성해요. 토큰을 발급받은 지갑을 연결해 주세요.",
         "progress": {
           "download": "회로 파일 받는 중 · {{received}}",
           "prepare": "증명 준비 중",
@@ -535,6 +539,12 @@
           "title": "Dojang Playground",
           "description": "GIWA Playground에서 직접 발급한 Dojang을 증명해요",
           "provider": "GIWA 테스트넷 · GIWA Playground"
+        },
+        "binance": {
+          "title": "바이낸스 KYC",
+          "description": "이 지갑이 바이낸스 인증 토큰(BABT)을 가지고 있음을 증명해요",
+          "provider": "BNB 스마트 체인 · 바이낸스",
+          "sectionTitle": "바이낸스"
         }
       },
       "humanPassport": {
@@ -670,6 +680,12 @@
           "requirement": "Base에 기록된 현재 Human Passport 점수",
           "shared": "점수 조건 결과 · 요청한 최소 점수 · 참여 식별자 · 액션 요청 시 액션·도메인 해시",
           "private": "지갑 주소 · 실제 점수 · 스탬프 · 원본 지갑 서명"
+        },
+        "binance": {
+          "title": "바이낸스 인증을 증명해주세요",
+          "requirement": "이 지갑이 보유한 바이낸스 인증 토큰(BABT)",
+          "shared": "바이낸스 조건 충족 여부 · 참여용 식별값 · 작업 요청 시 작업과 도메인의 해시값",
+          "private": "지갑 주소 · 지갑 서명 원본 · 발급 거래"
         }
       }
     },
@@ -914,6 +930,18 @@
       "E2026": {
         "title": "인증이 만료되었습니다",
         "description": "이 지갑의 인증 기간이 끝나 증명을 생성하지 않았습니다. 다시 인증받은 뒤 시도해 주세요."
+      },
+      "E2027": {
+        "title": "바이낸스 인증 토큰이 없습니다",
+        "description": "이 지갑에 바이낸스 인증 토큰(BABT)이 없어 증명을 생성하지 않았습니다. 바이낸스에서 이 지갑으로 발급받거나, 토큰을 가진 지갑을 연결해 주세요."
+      },
+      "E2028": {
+        "title": "바이낸스 발급 기록을 사용할 수 없습니다",
+        "description": "이 지갑의 토큰을 발급한 기록이 바이낸스의 것으로 확인되지 않아 증명을 생성하지 않았습니다."
+      },
+      "E2029": {
+        "title": "아이폰이 필요합니다",
+        "description": "이 증명은 아이폰에서 생성합니다. 아이폰의 ZKProofport에서 요청을 열어 주세요."
       },
       "E3010": {
         "title": "개인 식별값을 받을 수 없습니다",

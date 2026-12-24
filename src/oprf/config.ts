@@ -188,6 +188,8 @@ const stagingRoutes: Readonly<Record<OprfCircuitId, OprfNetwork>> = Object.freez
   coinbase_country_attestation: OPRF_STAGING_NETWORK,
   giwa_attestation: OPRF_STAGING_NETWORK,
   human_passport_score: OPRF_STAGING_NETWORK,
+  // Asks with Coinbase KYC's proof type and key (core's temporary row).
+  binance_attestation: OPRF_STAGING_NETWORK,
   dojang_playground: OPRF_TEST_NETWORK,
 } satisfies Record<OprfCircuitId, OprfNetwork>);
 

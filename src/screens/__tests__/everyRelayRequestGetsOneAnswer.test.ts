@@ -107,7 +107,7 @@ jest.mock('react-i18next', () => ({useTranslation: () => ({t: mockT})}));
 jest.mock('../../context', () => ({useThemeColors: () => ({colors: jest.requireActual('../../theme').darkColors})}));
 jest.mock('../../hooks', () => ({
   useCoinbaseKyc: () => mockProofHook(), useCoinbaseCountry: () => mockProofHook(),
-  useOidcDomain: () => mockProofHook(), useGiwaKyc: () => mockProofHook(), useDojangPlayground: () => mockProofHook(), useHumanPassport: () => mockProofHook(),
+  useOidcDomain: () => mockProofHook(), useGiwaKyc: () => mockProofHook(), useDojangPlayground: () => mockProofHook(), useHumanPassport: () => mockProofHook(), useBinanceKyc: () => mockProofHook(),
   useGoogleAuth: () => ({isReady: mockAuthReady, promptSignIn: mockSignIn}),
   useMicrosoftAuth: () => ({isReady: mockAuthReady, promptSignIn: mockMsSignIn}),
   useWallet: () => ({account: ACCOUNT, isReady: true, getProvider: mockGetProvider, connect: mockNoop, disconnect: mockNoop}),
@@ -1029,7 +1029,7 @@ describe('the relay answers back', () => {
 
 describe('every hook step has an error code', () => {
   it('covers each step id the proof hooks declare', () => {
-    const hooks = ['useCoinbaseKyc', 'useCoinbaseCountry', 'useOidcDomain', 'useGiwaKyc', 'useDojangPlayground', 'useHumanPassport'];
+    const hooks = ['useCoinbaseKyc', 'useCoinbaseCountry', 'useOidcDomain', 'useGiwaKyc', 'useDojangPlayground', 'useHumanPassport', 'useBinanceKyc'];
     const ids = new Set<string>();
     for (const name of hooks) {
       const src = fs.readFileSync(path.join(__dirname, '../../hooks', `${name}.ts`), 'utf8');
@@ -1058,7 +1058,7 @@ describe('a wallet rejection is recognised by its code', () => {
   });
 
   it('every signing hook re-throws a rejection with the prefix', () => {
-    const signing = ['useCoinbaseKyc', 'useCoinbaseCountry', 'useGiwaKyc', 'useDojangPlayground', 'useHumanPassport'];
+    const signing = ['useCoinbaseKyc', 'useCoinbaseCountry', 'useGiwaKyc', 'useDojangPlayground', 'useHumanPassport', 'useBinanceKyc'];
     for (const name of signing) {
       const src = fs.readFileSync(path.join(__dirname, '../../hooks', `${name}.ts`), 'utf8');
       // The classification lives in one place since 2026-10-30

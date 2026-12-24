@@ -33,9 +33,12 @@ const BETA19_ROW_VERSIONS: Record<string, Record<string, number>> = {
 };
 
 describe('every cached circuit is replaced for the 1.0.0 prover', () => {
-  it('names the same circuits as the beta.19 table', () => {
-    expect(Object.keys(CIRCUIT_DATA_VERSIONS).sort()).toEqual(Object.keys(BETA19_DATA_VERSIONS).sort());
-    expect(Object.keys(CIRCUIT_ARTIFACT_SOURCES).sort()).toEqual(Object.keys(BETA19_ROW_VERSIONS).sort());
+  /** Circuits first shipped for the 1.0.0 prover: no phone holds an older file of theirs. */
+  const NEW_SINCE = ['binance_attestation'];
+
+  it('names the same circuits as the beta.19 table, plus the ones added since', () => {
+    expect(Object.keys(CIRCUIT_DATA_VERSIONS).sort()).toEqual([...Object.keys(BETA19_DATA_VERSIONS), ...NEW_SINCE].sort());
+    expect(Object.keys(CIRCUIT_ARTIFACT_SOURCES).sort()).toEqual([...Object.keys(BETA19_ROW_VERSIONS), ...NEW_SINCE].sort());
   });
 
   it.each(Object.keys(BETA19_DATA_VERSIONS))('%s: CIRCUIT_DATA_VERSIONS is above its beta.19 version', id => {

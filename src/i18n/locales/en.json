@@ -35,10 +35,11 @@
       "defaultNetwork": "Default Network",
       "networkBase": "Base",
       "networkGiwa": "GIWA Testnet",
+      "networkBnb": "BNB Smart Chain Testnet",
       "autoSaveProofs": "Keep a history of proofs",
       "confirmBeforeGenerate": "Confirm before generate",
       "laboratoryEnabled": "Laboratory",
-      "laboratoryEnabledHint": "Shows the GIWA and Dojang proofs on the Proof tab.",
+      "laboratoryEnabledHint": "Shows the GIWA, Dojang and Binance proofs on the Proof tab.",
       "showLiveLogs": "Show live logs",
       "exportProofHistory": "Export Proof History",
       "clearLocalData": "Delete proof history",
@@ -303,6 +304,7 @@
         "copiedMessage": "Proof hash copied to clipboard",
         "viewEASScan": "View on EAS Scan",
         "viewGiwaExplorer": "View on GIWA Explorer",
+        "viewBnbExplorer": "View on BscScan",
         "generateAnother": "Generate Another Proof",
         "stackTitle": "Proof Complete",
         "done": "Done",
@@ -334,6 +336,8 @@
         "stackTitle": "Generate Proof",
         "dojangPlaygroundTitle": "Dojang Playground",
         "dojangPlaygroundDescription": "Generate a zero-knowledge proof that your wallet issued itself a Dojang in the GIWA Playground on GIWA Sepolia. Connect the wallet you issued it with.",
+        "binanceKycTitle": "Binance KYC Verification",
+        "binanceKycDescription": "Generate a zero-knowledge proof that your wallet holds a Binance Account Bound Token (BABT), without revealing the wallet. Connect the wallet the token was minted to.",
         "progress": {
           "download": "Downloading circuit files · {{received}}",
           "prepare": "Preparing the proof",
@@ -535,6 +539,12 @@
           "title": "Dojang Playground",
           "description": "Prove the Dojang you issued yourself in the GIWA Playground",
           "provider": "GIWA testnet · GIWA Playground"
+        },
+        "binance": {
+          "title": "Binance KYC",
+          "description": "Prove that this wallet holds a Binance verification token (BABT)",
+          "provider": "BNB Smart Chain · Binance",
+          "sectionTitle": "Binance"
         }
       },
       "humanPassport": {
@@ -670,6 +680,12 @@
           "requirement": "A current Human Passport score on Base",
           "shared": "Score condition result · requested minimum score · participation identifier · action and domain hashes when an action is requested",
           "private": "Wallet address · exact score · stamps · original wallet signature"
+        },
+        "binance": {
+          "title": "Prove your Binance verification",
+          "requirement": "A Binance Account Bound Token (BABT) held by this wallet",
+          "shared": "Binance condition result · participation identifier · action and domain hashes when an action is requested",
+          "private": "Wallet address · original wallet signature · the issuing transaction"
         }
       }
     },
@@ -914,6 +930,18 @@
       "E2026": {
         "title": "Verification Expired",
         "description": "This wallet's verification has expired, so no proof was generated. Get verified again, then try again."
+      },
+      "E2027": {
+        "title": "No Binance Verification Token",
+        "description": "This wallet does not hold a Binance Account Bound Token (BABT), so no proof was generated. Mint one to this wallet in Binance, or connect the wallet that holds it."
+      },
+      "E2028": {
+        "title": "Binance Record Could Not Be Used",
+        "description": "The record that issued this wallet's Binance token could not be matched to Binance, so no proof was generated."
+      },
+      "E2029": {
+        "title": "iPhone Required",
+        "description": "This proof is made on an iPhone. Open the request in ZKProofport on an iPhone."
       },
       "E3010": {
         "title": "Private Identifier Unreachable",

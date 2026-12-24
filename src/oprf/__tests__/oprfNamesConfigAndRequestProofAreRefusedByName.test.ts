@@ -110,6 +110,8 @@ describe('environments, circuits and the pinned key', () => {
     coinbase_country_attestation: 'coinbase-country',
     giwa_attestation: 'upbit-kyc',
     human_passport_score: 'human-passport',
+    // Temporary: Coinbase KYC's key until Binance KYC has one of its own.
+    binance_attestation: 'coinbase-kyc',
   } as const;
 
   it('production has no network and no key: refused by name, never the test network (E3011)', () => {

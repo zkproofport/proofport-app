@@ -12,7 +12,7 @@
  */
 import type {CircuitName} from './contracts';
 
-export type NetworkId = 'base' | 'giwa';
+export type NetworkId = 'base' | 'giwa' | 'bnb';
 
 export interface NetworkDescriptor {
   id: NetworkId;
@@ -32,6 +32,11 @@ export const USER_FACING_NETWORKS: ReadonlyArray<NetworkDescriptor> = [
     id: 'giwa',
     labelKey: 'host.more.networkGiwa',
     circuits: ['giwa_attestation', 'dojang_playground'],
+  },
+  {
+    id: 'bnb',
+    labelKey: 'host.more.networkBnb',
+    circuits: ['binance_attestation'],
   },
 ];
 

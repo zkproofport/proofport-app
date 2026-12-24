@@ -353,6 +353,7 @@ describe('every proof hook uses the shared checks and carries no copy', () => {
     'useOidcDomain.ts',
     'useDojangPlayground.ts',
     'useHumanPassport.ts',
+    'useBinanceKyc.ts',
   ];
   const code = (file: string) =>
     fs
@@ -371,8 +372,8 @@ describe('every proof hook uses the shared checks and carries no copy', () => {
     expect(src).not.toMatch(/verifyNoirProof/);
   });
 
-  it('the hook directory holds exactly these six proof hooks with a verifier', () => {
-    // A seventh hook that verifies must be added to the list above, so it is
+  it('the hook directory holds exactly these seven proof hooks with a verifier', () => {
+    // Another hook that verifies must be added to the list above, so it is
     // held to the same rule rather than growing its own copy.
     const verifying = fs
       .readdirSync(path.join(__dirname, '..', '..', 'hooks'))
@@ -661,11 +662,11 @@ describe('a History proof older than the request window is asked of the contract
     expect(() => proofAgeSeconds(id, [], 100)).toThrow(/Unknown circuit/);
   });
 
-  it('every circuit has its window decided, and only OIDC, the two Coinbase circuits and Human Passport have one', () => {
+  it('every circuit has its window decided, and only OIDC, the two Coinbase circuits, Binance KYC and Human Passport have one', () => {
     const {ALL_CIRCUIT_IDS} = jest.requireActual('@zkproofport-app/core');
     expect(Object.keys(REQUEST_WINDOWS).sort()).toEqual([...ALL_CIRCUIT_IDS].sort());
     expect(Object.entries(REQUEST_WINDOWS).filter(([, w]) => w).map(([c]) => c).sort()).toEqual(
-      ['coinbase_attestation', 'coinbase_country_attestation', 'human_passport_score', 'oidc_domain_attestation'],
+      ['binance_attestation', 'coinbase_attestation', 'coinbase_country_attestation', 'human_passport_score', 'oidc_domain_attestation'],
     );
     // Human Passport: `now` is the last of its 135 inputs (195 before the OPRF nullifier); past the window the
     // anchors (issuer root, scorer, threshold) are still checked.

@@ -86,9 +86,9 @@ describe('the proof screen', () => {
   const screen = fs.readFileSync(path.join(__dirname, '../screens/proof/ProofGenerationScreen.tsx'), 'utf8');
 
   it('sends every wallet request through the prompting wrapper', () => {
-    // Three places build the wallet provider (Dojang, Human Passport, the
+    // Four places build the wallet provider (Dojang, Human Passport, Binance KYC, the
     // Coinbase/GIWA path); a raw provider.send wrapper would sign silently.
-    expect(screen.match(/promptingRequest\(\(method, params\) => provider\.send\(method, params\), setWalletPrompt\)/g)).toHaveLength(3);
+    expect(screen.match(/promptingRequest\(\(method, params\) => provider\.send\(method, params\), setWalletPrompt\)/g)).toHaveLength(4);
     expect(screen).not.toMatch(/request: async \(args[^)]*\) =>\s*provider\.send/);
   });
 

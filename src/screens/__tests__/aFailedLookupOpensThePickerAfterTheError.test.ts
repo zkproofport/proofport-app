@@ -84,7 +84,7 @@ jest.mock('react-i18next', () => ({useTranslation: () => ({t: mockT})}));
 jest.mock('../../context', () => ({useThemeColors: () => ({colors: jest.requireActual('../../theme').darkColors})}));
 jest.mock('../../hooks', () => ({
   useCoinbaseKyc: () => mockProofHook(), useCoinbaseCountry: () => mockProofHook(),
-  useOidcDomain: () => mockProofHook(), useGiwaKyc: () => mockProofHook(), useDojangPlayground: () => mockProofHook(), useHumanPassport: () => mockProofHook(),
+  useOidcDomain: () => mockProofHook(), useGiwaKyc: () => mockProofHook(), useDojangPlayground: () => mockProofHook(), useHumanPassport: () => mockProofHook(), useBinanceKyc: () => mockProofHook(),
   useGoogleAuth: () => ({isReady: true, promptSignIn: mockNoop}),
   useMicrosoftAuth: () => ({isReady: true, promptSignIn: mockNoop}),
   useWallet: () => ({account: mockAccount, isReady: true, getProvider: mockGetProvider, connect: mockConnect, disconnect: mockDisconnect}),

@@ -22,6 +22,7 @@ const CIRCUIT_ICONS: Readonly<Record<CircuitName, string>> = {
   giwa_attestation: 'user',
   dojang_playground: 'user',
   human_passport_score: 'user',
+  binance_attestation: 'user',
 };
 
 const CIRCUIT_DISPLAY_NAMES: Readonly<Record<CircuitName, string>> = {
@@ -31,6 +32,7 @@ const CIRCUIT_DISPLAY_NAMES: Readonly<Record<CircuitName, string>> = {
   giwa_attestation: 'GIWA KYC (Experimental)',
   dojang_playground: 'Dojang Playground',
   human_passport_score: 'Human Passport',
+  binance_attestation: 'Binance KYC (Experimental)',
 };
 
 /*

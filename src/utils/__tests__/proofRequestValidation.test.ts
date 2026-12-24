@@ -16,7 +16,7 @@ import {validateProofRequest, isProofportDeepLink} from '../deeplink';
 import {ALL_CIRCUIT_IDS} from '../../config/circuitIds';
 import type {ProofRequest} from '../deeplink';
 
-/** The five ids the app accepts. Written out so a silent addition shows up. */
+/** The seven ids the app accepts. Written out so a silent addition shows up. */
 const CANONICAL = [
   'coinbase_attestation',
   'coinbase_country_attestation',
@@ -24,6 +24,7 @@ const CANONICAL = [
   'giwa_attestation',
   'dojang_playground',
   'human_passport_score',
+  'binance_attestation',
 ];
 
 const base = (over: Partial<ProofRequest> = {}): ProofRequest =>

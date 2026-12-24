@@ -18,7 +18,7 @@ import {
   PINNED_VARIANT_VERIFIERS,
   AWAITING_REDEPLOY,
 } from '@zkproofport-app/core';
-import {ALL_CIRCUIT_IDS, type CircuitName} from '../circuitIds';
+import {ALL_CIRCUIT_IDS} from '../circuitIds';
 import {CIRCUIT_NETWORKS, FALLBACK_VERIFIERS} from '../contracts';
 import type {Environment} from '../contracts';
 import {OIDC_PUBLIC_INPUT_COUNT} from '../../utils/oidcDomain';
@@ -30,7 +30,12 @@ import {hasPinnedArtifactSource} from '../circuitArtifacts';
 // verifier deployed and pinned yet; held below).
 const COUNTRY_PENDING = (['development', 'staging', 'production'] as const)
   .some(env => FALLBACK_VERIFIERS[env].coinbase_country_attestation === '');
-const IN_CORE = ALL_CIRCUIT_IDS.filter(id => !(COUNTRY_PENDING && id === 'coinbase_country_attestation'));
+// Binance KYC the same way while its rows are the empty placeholder.
+const BINANCE_PENDING = (['development', 'staging', 'production'] as const)
+  .every(env => FALLBACK_VERIFIERS[env].binance_attestation === '');
+const IN_CORE = ALL_CIRCUIT_IDS.filter(
+  id => !(COUNTRY_PENDING && id === 'coinbase_country_attestation') && !(BINANCE_PENDING && id === 'binance_attestation'),
+);
 
 const ENVS: Environment[] = ['development', 'staging', 'production'];
 
@@ -97,12 +102,23 @@ describe('every environment resolves every circuit through core', () => {
     }
   });
 
-  it('dev and staging are testnets: Base Sepolia or GIWA Sepolia, never a mainnet', () => {
+  it('dev and staging are testnets: Base Sepolia, GIWA Sepolia or BSC testnet, never a mainnet', () => {
     for (const env of ['development', 'staging'] as const) {
       for (const circuit of ALL_CIRCUIT_IDS) {
-        expect([84532, 91342]).toContain(CIRCUIT_NETWORKS[env][circuit].chainId);
+        expect([84532, 91342, 97]).toContain(CIRCUIT_NETWORKS[env][circuit].chainId);
       }
     }
+  });
+});
+
+describe('Binance KYC: core\'s contract or none, never another circuit\'s', () => {
+  it.each(ENVS)('%s: an empty row here means core refuses the circuit by name on that chain too', env => {
+    const {chainId} = CIRCUIT_NETWORKS[env].binance_attestation;
+    // The proof is verified on BSC testnet in every environment; the token it reads is on mainnet.
+    expect(chainId).toBe(97);
+    const a = FALLBACK_VERIFIERS[env].binance_attestation;
+    if (a === '') expect(() => getPinnedVerifier('binance_attestation', chainId)).toThrow(/binance_attestation/);
+    else expect(a.toLowerCase()).toBe(coreClaim('binance_attestation', chainId).address);
   });
 });
 

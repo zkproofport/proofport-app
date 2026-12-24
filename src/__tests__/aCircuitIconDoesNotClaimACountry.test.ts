@@ -10,6 +10,7 @@ const expectedIcons: Record<CircuitName, string> = {
   giwa_attestation: 'identity',
   dojang_playground: 'identity',
   human_passport_score: 'identity',
+  binance_attestation: 'identity',
 };
 
 describe('a circuit icon does not claim a country', () => {

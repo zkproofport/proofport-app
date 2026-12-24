@@ -26,7 +26,7 @@ describe('one network list behind every picker', () => {
   });
 
   it('offers every configured row, "Other" included', () => {
-    expect(NETWORK_CATEGORIES.map((n) => n.id)).toEqual(['base', 'giwa', OTHER_NETWORK]);
+    expect(NETWORK_CATEGORIES.map((n) => n.id)).toEqual(['base', 'giwa', 'bnb', OTHER_NETWORK]);
   });
 
   it('every row names circuits, and "Other" holds the chainless one', () => {
@@ -35,6 +35,7 @@ describe('one network list behind every picker', () => {
     }
     expect(circuitsForCategory(OTHER_NETWORK)).toContain('oidc_domain_attestation');
     expect(circuitsForCategory('giwa')).toContain('giwa_attestation');
+    expect(circuitsForCategory('bnb')).toEqual(['binance_attestation']);
   });
 
   it('refuses an unknown network instead of answering with an empty list', () => {

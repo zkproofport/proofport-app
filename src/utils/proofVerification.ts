@@ -21,6 +21,7 @@ import {COUNTRY_V2_ATTESTED_AT_INDEX, COUNTRY_V2_PUBLIC_INPUT_COUNT} from './coi
 import {
   COINBASE_ATTESTATION_PUBLIC_INPUT_LAYOUT,
   COINBASE_ATTESTED_AT_MAX_AGE_SECONDS,
+  BINANCE_ATTESTATION_PUBLIC_INPUT_LAYOUT,
   getPinnedVariantVerifier,
   getVerifierContract,
   OIDC_DOMAIN_ATTESTATION_PUBLIC_INPUT_LAYOUT,
@@ -210,6 +211,14 @@ export const REQUEST_WINDOWS: Readonly<Record<CircuitName, RequestWindow | null>
     index: HUMAN_PASSPORT_SCORE_PUBLIC_INPUT_LAYOUT.NOW,
     maxAgeSeconds: HUMAN_PASSPORT_NOW_MAX_AGE_SECONDS,
     stillChecked: checkHumanPassportAnchors,
+  },
+  // attested_at (input 132): when this phone saw the wallet holding the token.
+  // The operator-list root is still compared with Binance's.
+  binance_attestation: {
+    input: 'attested_at',
+    index: BINANCE_ATTESTATION_PUBLIC_INPUT_LAYOUT.ATTESTED_AT,
+    maxAgeSeconds: COINBASE_ATTESTED_AT_MAX_AGE_SECONDS,
+    stillChecked: signerRootCheck(SIGNER_ROOT_LAYOUTS.binance_attestation),
   },
 });
 

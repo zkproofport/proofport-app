@@ -75,9 +75,11 @@ export function Select<T extends string>({label, value, options, onChange, place
 
 const styles = StyleSheet.create({
   row: {minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 13, paddingVertical: 16, paddingHorizontal: 16},
-  label: {fontSize: 15, lineHeight: 21, fontWeight: '500', flex: 1},
-  valueRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10, flexShrink: 1},
-  value: {fontSize: 13, lineHeight: 19, flexShrink: 1}, pressed: {opacity: 0.55},
+  // The label keeps its own width and a long value wraps beside it. With flex: 1
+  // here (a zero basis) a long value left the label one letter wide.
+  label: {fontSize: 15, lineHeight: 21, fontWeight: '500', flexShrink: 0, maxWidth: '60%'},
+  valueRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10, flex: 1},
+  value: {fontSize: 13, lineHeight: 19, flexShrink: 1, textAlign: 'right'}, pressed: {opacity: 0.55},
   backdrop: {flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end'},
   sheet: {borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, paddingHorizontal: 16, maxHeight: '75%'},
   sheetHeader: {flexDirection: 'row', alignItems: 'center', paddingTop: 8, paddingBottom: 4},

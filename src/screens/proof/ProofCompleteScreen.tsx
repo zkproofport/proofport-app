@@ -16,9 +16,10 @@ import {useTranslation} from 'react-i18next';
 import {Icon, Badge, Button, Card} from '../../components/ui';
 import {useError, useThemeColors} from '../../context';
 import type {ProofStackParamList} from '../../navigation/types';
-import {useCoinbaseKyc, useCoinbaseCountry, useOidcDomain, useGiwaKyc, useDojangPlayground, useHumanPassport, useLogs} from '../../hooks';
+import {useCoinbaseKyc, useCoinbaseCountry, useOidcDomain, useGiwaKyc, useDojangPlayground, useHumanPassport, useBinanceKyc, useLogs} from '../../hooks';
 import {proofHistoryStore} from '../../stores';
 import {getVerifierAddressSync, getNetworkConfigForCircuit, canonicalCircuitId, isCircuitId, type CircuitName} from '../../config';
+import {BABT_CONTRACT, TOKEN_EXPLORER} from '../../config/holdingSources';
 import {findGiwaAttestationTransaction, findDojangPlaygroundIssuance, getCircuitDisplayName} from '../../utils';
 import {proofLogText} from '../../utils/proofLog';
 
@@ -77,14 +78,19 @@ export const ProofCompleteScreen: React.FC = () => {
   const isOidcCircuit = canonical === 'oidc_domain_attestation';
   const isGiwaCircuit = canonical === 'giwa_attestation';
   const isDojangCircuit = canonical === 'dojang_playground';
+  const isBinanceCircuit = canonical === 'binance_attestation';
   // Both live on GIWA Sepolia, so their link goes to its explorer, not EAS Scan.
   const onGiwaExplorer = isGiwaCircuit || isDojangCircuit;
+  let explorerLabel = 'host.proof.complete.viewEASScan';
+  if (onGiwaExplorer) explorerLabel = 'host.proof.complete.viewGiwaExplorer';
+  if (isBinanceCircuit) explorerLabel = 'host.proof.complete.viewBnbExplorer';
   const kycHook = useCoinbaseKyc();
   const countryHook = useCoinbaseCountry();
   const oidcHook = useOidcDomain();
   const giwaHook = useGiwaKyc();
   const dojangHook = useDojangPlayground();
   const passportHook = useHumanPassport();
+  const binanceHook = useBinanceKyc();
   const HOOK_OF_CIRCUIT = {
     coinbase_attestation: kycHook,
     coinbase_country_attestation: countryHook,
@@ -92,6 +98,7 @@ export const ProofCompleteScreen: React.FC = () => {
     giwa_attestation: giwaHook,
     dojang_playground: dojangHook,
     human_passport_score: passportHook,
+    binance_attestation: binanceHook,
   } satisfies Record<CircuitName, unknown>;
   // Without a known circuit there is no proof cache to verify; on-chain
   // verification refuses below, and the Coinbase hook only fills the slot.
@@ -195,6 +202,15 @@ export const ProofCompleteScreen: React.FC = () => {
 
   const handleViewEASScan = async () => {
     const addr = walletAddress || '';
+    if (isBinanceCircuit) {
+      // The token lives on BNB Smart Chain mainnet, not on the chain the
+      // proof is verified on.
+      navigation.navigate('InAppBrowser', {
+        url: `${TOKEN_EXPLORER}/token/${BABT_CONTRACT}?a=${addr}`,
+        title: t('host.proof.explorerTitle'),
+      });
+      return;
+    }
     if (isDojangCircuit) {
       // The proof's input is the wallet's own Playground issuance; show it.
       const explorer = getNetworkConfigForCircuit('dojang_playground').explorerUrl;
@@ -356,11 +372,7 @@ export const ProofCompleteScreen: React.FC = () => {
           {!isOidcCircuit && (
             <>
               <Button
-                title={t(
-                  onGiwaExplorer
-                    ? 'host.proof.complete.viewGiwaExplorer'
-                    : 'host.proof.complete.viewEASScan',
-                )}
+                title={t(explorerLabel)}
                 onPress={handleViewEASScan}
                 variant="secondary"
                 size="large"

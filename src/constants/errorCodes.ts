@@ -249,6 +249,29 @@ export const ErrorCodes = {
       "This wallet's verification has expired, so no proof was generated. Get verified again, then try again.",
   },
 
+  // Binance KYC (src/utils/tokenHolding.ts, binanceMintSearch.ts,
+  // binanceKyc.ts). E2027 and E2028 are answers about this wallet; a lookup
+  // that did not finish is E3002.
+  E2027: {
+    code: 'E2027',
+    title: 'No Binance Verification Token',
+    description:
+      'This wallet does not hold a Binance Account Bound Token (BABT), so no proof was generated. Mint one to this wallet in Binance, or connect the wallet that holds it.',
+  },
+  E2028: {
+    code: 'E2028',
+    title: 'Binance Record Could Not Be Used',
+    description:
+      "The record that issued this wallet's Binance token could not be matched to Binance, so no proof was generated.",
+  },
+  // A circuit with an iPhone package only (src/appAttest/holdingStatement.ts).
+  E2029: {
+    code: 'E2029',
+    title: 'iPhone Required',
+    description:
+      'This proof is made on an iPhone. Open the request in ZKProofport on an iPhone.',
+  },
+
   // Network errors
   E3001: {
     code: 'E3001',

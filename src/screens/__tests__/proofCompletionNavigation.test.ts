@@ -39,7 +39,7 @@ jest.mock('../../context', () => ({
 }));
 jest.mock('../../hooks', () => ({
   useCoinbaseKyc: () => mockProofHook(), useCoinbaseCountry: () => mockProofHook(),
-  useOidcDomain: () => mockProofHook(), useGiwaKyc: () => mockProofHook(), useDojangPlayground: () => mockProofHook(), useHumanPassport: () => mockProofHook(),
+  useOidcDomain: () => mockProofHook(), useGiwaKyc: () => mockProofHook(), useDojangPlayground: () => mockProofHook(), useHumanPassport: () => mockProofHook(), useBinanceKyc: () => mockProofHook(),
   useLogs: () => ({logs: [], addLog: jest.fn()}),
 }));
 jest.mock('../../stores', () => ({proofHistoryStore: {update: jest.fn()}}));
