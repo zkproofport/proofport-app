@@ -1,3 +1,10 @@
+# [1.11.0](https://github.com/zkproofport/proofport-app/compare/app-v1.10.3...app-v1.11.0) (2026-12-24)
+
+
+### Features
+
+* **app:** Binance KYC from the account bound token, in the Laboratory ([7f78ec1](https://github.com/zkproofport/proofport-app/commit/7f78ec19037526423c5e6970ee52eefa3fe50f91))
+
 ## [1.10.3](https://github.com/zkproofport/proofport-app/compare/app-v1.10.2...app-v1.10.3) (2026-12-22)
 
 
