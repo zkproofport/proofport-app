@@ -3,7 +3,7 @@
  * and circuit id.
  *
  * An Android proof of `coinbase_attestation`, `coinbase_country_attestation`, `oidc_domain_attestation`,
- * `giwa_attestation` or `dojang_playground` is
+ * `giwa_attestation`, `dojang_playground` or `binance_attestation` is
  * made by another circuit than the iPhone's (`*_android`, `*_android_factory`:
  * other vk), so it verifies only on that package's own contract. The address
  * in FALLBACK_VERIFIERS is the iPhone circuit's and rejects every Android
@@ -49,6 +49,7 @@ export interface VariantVerifier {
 const BASE_SEPOLIA = 84532;
 const BASE = 8453;
 const GIWA_SEPOLIA = 91342;
+const BSC_TESTNET = 97;
 
 /*
  * GIWA KYC and the Dojang Playground v2 (device status statement), Android
@@ -64,18 +65,31 @@ const GIWA_ANDROID_FACTORY = Object.freeze({
   dojang_playground: Object.freeze({address: '0x0b3Af3DFc67dC65E0145c37ee00230139d579F64', chainId: GIWA_SEPOLIA}),
 });
 
+/*
+ * Binance KYC, Android packages, BNB Smart Chain testnet in every build,
+ * deployed 2026-12-25 (circuits deployments/97/BinanceAttestationAndroid*.json).
+ */
+const BINANCE_ANDROID = Object.freeze({
+  binance_attestation: Object.freeze({address: '0xE67D6164CB401f0755C288d79eE8408955557542', chainId: BSC_TESTNET}),
+});
+const BINANCE_ANDROID_FACTORY = Object.freeze({
+  binance_attestation: Object.freeze({address: '0x4502104005440668Bb05221Dd0CD7cF05f1eC0C2', chainId: BSC_TESTNET}),
+});
+
 const TESTNET_ROWS: Readonly<Record<AndroidVerifierVariant, Readonly<Partial<Record<CircuitName, VariantVerifier>>>>> = Object.freeze({
   android: Object.freeze({
     oidc_domain_attestation: Object.freeze({address: '0x31feA05b9Fa197B591D66cFf0FEF5698e6A5D9C0', chainId: BASE_SEPOLIA}),
     coinbase_attestation: Object.freeze({address: '0x551AF332B494658eCe6124C1a5c48202c0580E28', chainId: BASE_SEPOLIA}),
     coinbase_country_attestation: Object.freeze({address: '0x8e86Cc23c908792AD4F2EB1Df9A485a518eeea0e', chainId: BASE_SEPOLIA}),
     ...GIWA_ANDROID,
+    ...BINANCE_ANDROID,
   }),
   android_factory: Object.freeze({
     oidc_domain_attestation: Object.freeze({address: '0xaef0AF1b129035B6CEEf40241fD75871D15A5f41', chainId: BASE_SEPOLIA}),
     coinbase_attestation: Object.freeze({address: '0xE0982A6ECfFc0eF1bD43d1D8bFE8C5089f3fF5BD', chainId: BASE_SEPOLIA}),
     coinbase_country_attestation: Object.freeze({address: '0x26D4Cfae6654C31d10D669C0EbC6428802ADF9d0', chainId: BASE_SEPOLIA}),
     ...GIWA_ANDROID_FACTORY,
+    ...BINANCE_ANDROID_FACTORY,
   }),
 });
 
@@ -89,12 +103,14 @@ export const ANDROID_VARIANT_VERIFIERS: Readonly<Record<Environment, Readonly<Re
         coinbase_attestation: Object.freeze({address: '0x836D8b0fd01Bed4e34220EBCeE6d63265951fbF9', chainId: BASE}),
         coinbase_country_attestation: Object.freeze({address: '0xB57182062141F59Ddbb98DA73764Ec1676689832', chainId: BASE}),
         ...GIWA_ANDROID,
+        ...BINANCE_ANDROID,
       }),
       android_factory: Object.freeze({
         oidc_domain_attestation: Object.freeze({address: '0x1b8E60dB8b51015CDB1983F64C1210AC40d8F532', chainId: BASE}),
         coinbase_attestation: Object.freeze({address: '0x87d9a66CAcaC95b2Bc43bAc8E610c59ACB67c5E0', chainId: BASE}),
         coinbase_country_attestation: Object.freeze({address: '0x1F2975abd0711Cf6B98084829e04712eE105d8f7', chainId: BASE}),
         ...GIWA_ANDROID_FACTORY,
+        ...BINANCE_ANDROID_FACTORY,
       }),
     }),
   });

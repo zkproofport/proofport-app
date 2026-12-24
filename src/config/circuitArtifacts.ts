@@ -210,7 +210,7 @@ export const SRS_PART_MAX_BYTES = 64 * 1024 * 1024;
  * files. A full 40-hex commit, never a branch. Empty ends every Binance KYC
  * download at requireArtifactRef's error naming this constant.
  */
-export const BINANCE_CIRCUITS_REF: string = '0ead3c5863ee606ab6714314e3d1d4313dbf90f1';
+export const BINANCE_CIRCUITS_REF: string = 'e1186afb14382ff46ef8a89f779bcb2782ee3762';
 
 export interface CircuitArtifactSource {
   /** Which statement signer this circuit takes (src/config/signerPlatform.ts). */
@@ -238,13 +238,8 @@ export interface CircuitArtifactSource {
   srsParts: number | null;
 }
 
-/**
- * One source per statement signer. The iPhone's is always there; a circuit
- * with no Android package has no Android key, and asking for one throws.
- */
-type PerVariant = Readonly<
-  {app_attest: CircuitArtifactSource} & Partial<Record<Exclude<StatementSignerVariant, 'app_attest'>, CircuitArtifactSource>>
->;
+/** One source per statement signer. */
+type PerVariant = Readonly<Record<StatementSignerVariant, CircuitArtifactSource>>;
 
 /*
  * OPRF nullifier (2026-11-20): every wallet credential row (Coinbase KYC and
@@ -411,34 +406,31 @@ export const CIRCUIT_ARTIFACT_SOURCES: Readonly<Partial<Record<CircuitName, PerV
   // iPhone packages are 2^20 (one .srs), the Android ones 2^21 (three parts).
   // dataVersion moves past v1's 5 / 4; the iPhone row's version is the id's
   // CIRCUIT_DATA_VERSIONS entry.
-  giwa_attestation: giwaV2Rows({
+  giwa_attestation: perSignerRows({
     stem: 'giwa-attestation-v2',
     file: 'giwa_attestation_v2',
+    ref: GIWA_V2_CIRCUITS_REF,
+    refName: 'GIWA_V2_CIRCUITS_REF',
     dataVersions: {app_attest: 6, android: 7, android_factory: 8},
     publicInputCount: 133,
   }),
-  dojang_playground: giwaV2Rows({
+  dojang_playground: perSignerRows({
     stem: 'dojang-playground-v2',
     file: 'dojang_playground_v2',
+    ref: GIWA_V2_CIRCUITS_REF,
+    refName: 'GIWA_V2_CIRCUITS_REF',
     dataVersions: {app_attest: 5, android: 6, android_factory: 7},
     publicInputCount: 101,
   }),
-  // Binance KYC: one package, signed for by App Attest. There is no Android
-  // row on purpose: artifactSourceFor then throws naming the variant, and the
-  // proof screen refuses before that (E2029, src/appAttest/holdingStatement.ts).
-  binance_attestation: Object.freeze({
-    app_attest: Object.freeze({
-      variant: 'app_attest',
-      ref: BINANCE_CIRCUITS_REF,
-      refName: 'BINANCE_CIRCUITS_REF',
-      basePath: 'binance-attestation/target',
-      vkPath: 'binance-attestation/target/vk',
-      vkFileName: 'vk',
-      remoteFileName: 'binance_attestation',
-      dataVersion: 1,
-      publicInputCount: 133,
-      srsParts: null,
-    }),
+  // Binance KYC: one package per statement signer, 133 public inputs. The
+  // iPhone row's version is the id's CIRCUIT_DATA_VERSIONS entry.
+  binance_attestation: perSignerRows({
+    stem: 'binance-attestation',
+    file: 'binance_attestation',
+    ref: BINANCE_CIRCUITS_REF,
+    refName: 'BINANCE_CIRCUITS_REF',
+    dataVersions: {app_attest: 1, android: 2, android_factory: 3},
+    publicInputCount: 133,
   }),
 });
 
@@ -477,15 +469,18 @@ const AUXILIARY_CIRCUIT_SOURCES: Readonly<Record<AuxiliaryCircuitId, PerVariant>
   })(),
 });
 
-/** GIWA KYC / Dojang Playground v2: three packages read from GIWA_V2_CIRCUITS_REF. */
-function giwaV2Rows(p: {stem: string; file: string; dataVersions: Readonly<Record<StatementSignerVariant, number>>; publicInputCount: number}): PerVariant {
+/**
+ * A circuit with three packages at one commit: `<stem>` (iPhone, 2^20, one
+ * .srs), `<stem>-android` and `<stem>-android-factory` (2^21, .srs in parts).
+ */
+function perSignerRows(p: {stem: string; file: string; ref: string; refName: string; dataVersions: Readonly<Record<StatementSignerVariant, number>>; publicInputCount: number}): PerVariant {
   const SUFFIX: Readonly<Record<StatementSignerVariant, string>> = {app_attest: '', android: '-android', android_factory: '-android-factory'};
   const row = (variant: StatementSignerVariant): CircuitArtifactSource => {
     const dir = `${p.stem}${SUFFIX[variant]}`;
     return Object.freeze({
       variant,
-      ref: GIWA_V2_CIRCUITS_REF,
-      refName: 'GIWA_V2_CIRCUITS_REF',
+      ref: p.ref,
+      refName: p.refName,
       basePath: `${dir}/target`,
       vkPath: `${dir}/target/vk`,
       vkFileName: 'vk',

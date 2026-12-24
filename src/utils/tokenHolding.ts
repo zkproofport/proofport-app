@@ -18,8 +18,7 @@ export type HoldingRefusal =
   | 'mint_not_found'
   | 'mint_transaction_unusable'
   | 'operator_not_listed'
-  | 'lookup'
-  | 'iphone_only';
+  | 'lookup';
 
 /** One table from cause to the modal code; a cause without a row cannot be raised. */
 export const HOLDING_REFUSAL_CODE: Readonly<Record<HoldingRefusal, ErrorCode>> = Object.freeze({
@@ -29,7 +28,6 @@ export const HOLDING_REFUSAL_CODE: Readonly<Record<HoldingRefusal, ErrorCode>> =
   mint_transaction_unusable: 'E2028',
   operator_not_listed: 'E2028',
   lookup: 'E3002',
-  iphone_only: 'E2029',
 });
 
 export class TokenHoldingError extends Error {

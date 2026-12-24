@@ -56,7 +56,7 @@ import {WALLET_RECONNECT_CODE} from '../../utils/walletReconnect';
 import {AppAttestError} from '../../appAttest/appAttestError';
 import {AttestationNotLiveError} from '../../utils/easAttestationStatus';
 import {prepareGiwaStatement, type GiwaStatementWitness} from '../../appAttest/giwaStatement';
-import {prepareHoldingStatement, requireHoldingPlatform} from '../../appAttest/holdingStatement';
+import {prepareHoldingStatement} from '../../appAttest/holdingStatement';
 import {requireTokenHolding, TokenHoldingError} from '../../utils/tokenHolding';
 import {findMintTransaction} from '../../utils/binanceMintSearch';
 import {verifyBinanceMintTx} from '../../utils/binanceKyc';
@@ -1289,9 +1289,8 @@ export const ProofGenerationScreen: React.FC = () => {
 
       if (isBinance) {
         // Every refusal here is a TokenHoldingError with its own code (E2027
-        // not held, E2028 the issuing record, E2029 not an iPhone, E3002 the
-        // lookup did not finish), reported by the catch below.
-        requireHoldingPlatform();
+        // not held, E2028 the issuing record, E3002 the lookup did not finish),
+        // reported by the catch below.
         const deep = proofRequest?.inputs as {scope?: string; action?: TypedAction} | undefined;
         const scopeStr = route.params?.scope ?? deep?.scope ?? 'proofport:binance-kyc';
         const oprfDomain = oprfDomainFor(scopeStr);

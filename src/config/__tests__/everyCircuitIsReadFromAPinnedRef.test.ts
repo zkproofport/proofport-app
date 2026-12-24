@@ -178,13 +178,22 @@ describe('the pin', () => {
   });
 });
 
-describe('Binance KYC: one iPhone package', () => {
-  it('has no Android row, and an Android phone is refused by name instead of given the iPhone files', () => {
-    expect(Object.keys(CIRCUIT_ARTIFACT_SOURCES.binance_attestation)).toEqual(['app_attest']);
-    for (const v of ['android', 'android_factory'] as const) {
+describe('Binance KYC: one package per statement signer', () => {
+  it('has three packages, each its own files, every one read from BINANCE_CIRCUITS_REF', () => {
+    const row = CIRCUIT_ARTIFACT_SOURCES.binance_attestation;
+    expect(Object.keys(row)).toEqual([...VARIANTS]);
+    expect(VARIANTS.map(v => [row[v].variant, row[v].basePath, row[v].vkPath, row[v].remoteFileName, row[v].dataVersion, row[v].srsParts])).toEqual([
+      ['app_attest', 'binance-attestation/target', 'binance-attestation/target/vk', 'binance_attestation', 1, null],
+      ['android', 'binance-attestation-android/target', 'binance-attestation-android/target/vk', 'binance_attestation_android', 2, 3],
+      ['android_factory', 'binance-attestation-android-factory/target', 'binance-attestation-android-factory/target/vk', 'binance_attestation_android_factory', 3, 3],
+    ]);
+    expect(row.app_attest.dataVersion).toBe(CIRCUIT_DATA_VERSIONS.binance_attestation);
+    for (const v of VARIANTS) {
+      expect([v, row[v].publicInputCount, row[v].refName]).toEqual([v, 133, 'BINANCE_CIRCUITS_REF']);
       onVariant(v);
-      expect(() => artifacts.circuitArtifactSource('binance_attestation')).toThrow(/binance_attestation/);
+      expect(artifacts.circuitArtifactSource('binance_attestation')).toBe(row[v]);
     }
+    expect(sharedArtifactRef('binance_attestation')).toBe(row.app_attest.ref);
   });
 
   it.each(ENVS)('%s: with an empty ref nothing is fetched and the error names the constant to set', async env => {

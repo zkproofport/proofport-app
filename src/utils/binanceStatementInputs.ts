@@ -1,23 +1,26 @@
 /**
- * The input vector for Binance KYC (circuits `binance-attestation`), in its
- * `fn main`'s order. bb reads the vector positionally, so the order below IS
+ * The input vector for Binance KYC (circuits `binance-attestation` and its
+ * two Android packages), in each `fn main`'s order; they differ only in the
+ * statement signer's inputs (statementSignerInputs.ts). bb reads the vector positionally, so the order below IS
  * the contract; binanceVectorFollowsTheCircuitAbi.test.ts holds it to the
  * compiled circuit's own ABI.
  */
 import {ethers} from 'ethers';
 import type {OprfCircuitInputs} from '@zkproofport-app/core';
-import {appSignerInputs} from '../appAttest/appSignerInputs';
 import {HOLDING_CIRCUIT, HOLDING_OFFSET, HOLDING_STATEMENT_LEN} from '../appAttest/holdingStatement';
-import type {AppAttestWitness} from '../appAttest/revocationStatement';
 import {BABT_CONTRACT, BNB_CHAIN_ID} from '../config/holdingSources';
+import type {StatementSignerVariant} from '../config/signerPlatform';
 import {oprfPrivateInputs, oprfPublicInputs, oprfScopeFieldBytes} from '../oprf/circuitInputs';
 import {BINANCE_MAX_TX_BYTES, BINANCE_OPERATORS, verifyBinanceMintTx} from './binanceKyc';
 import {bytesToNoirInput, extractPubkeyCoordinates, hexToByteArray, padArray, SimpleMerkleTree} from './circuitHelpers';
+import {statementSignerInputs, type StatementWitness} from './statementSignerInputs';
 
 /** The circuit's `issuer_merkle_proof: [[u8; 32]; 8]`. */
 const MERKLE_DEPTH = 8;
 
 export interface BinanceProofParts {
+  /** Which package of the circuit this phone proves. */
+  variant: StatementSignerVariant;
   userAddress: string;
   userSignature: string;
   /** Uncompressed, recovered from the signature over `signedDigest`. */
@@ -28,8 +31,8 @@ export interface BinanceProofParts {
   publicHashes: {domainSeparator: string; actionHash: string} | undefined;
   rawTransaction: string;
   oprf: OprfCircuitInputs;
-  witness: AppAttestWitness;
-  /** SHA256(X || Y) of the App Attest intermediate the circuit pins. */
+  witness: StatementWitness;
+  /** SHA256(X || Y) of the App Attest intermediate the iPhone package pins. */
   pinnedCaKeyHash: string;
   /** Tests only. */
   operators?: readonly string[];
@@ -78,7 +81,6 @@ export function binanceCircuitInputs(p: BinanceProofParts): string[] {
   const operator = extractPubkeyCoordinates(mint.operatorPubkey);
   const signature = ethers.utils.splitSignature(p.userSignature);
   const tx = hexToByteArray(p.rawTransaction);
-  const signer = appSignerInputs(p.witness.credential, p.witness.assertion, p.pinnedCaKeyHash);
   return [
     ...word(zeroWord, 'signal_hash'),
     ...word(p.publicHashes.domainSeparator, 'domain_separator'),
@@ -99,16 +101,7 @@ export function binanceCircuitInputs(p: BinanceProofParts): string[] {
     String(leafIndex),
     String(depth),
     ...statement,
-    String(signer.signer_kind),
-    ...hex(signer.statement_sig),
-    ...hex(signer.credential_tbs),
-    String(signer.credential_tbs_len),
-    ...hex(signer.credential_sig),
-    ...hex(signer.att_auth_data),
-    String(signer.att_auth_data_len),
-    ...hex(signer.att_client_data_hash),
-    ...hex(signer.assertion_auth_data),
-    String(signer.assertion_auth_data_len),
+    ...statementSignerInputs(p.variant, p.witness, p.pinnedCaKeyHash),
     ...oprfPrivateInputs(p.oprf),
   ];
 }

@@ -21,7 +21,7 @@ For _fastlane_ installation instructions, see [Installing _fastlane_](https://do
 [bundle exec] fastlane android beta
 ```
 
-Build release AAB and upload to Play Console alpha track
+Build release AAB and upload to a Play track (track: and release_status: choose which, and how)
 
 ### android build_apk
 

@@ -19,30 +19,17 @@
  *              user_pubkey_y 32, raw_transaction <MAX_TX_LEN>, tx_length,
  *              client_data 233, <signer>, oprf private 7
  *
- *   <signer>  iPhone package: signer_kind, statement_sig 64, credential_tbs,
- *             credential_tbs_len, credential_sig 96, att_auth_data,
- *             att_auth_data_len, att_client_data_hash 32, assertion_auth_data,
- *             assertion_auth_data_len (appSignerInputs, shared with Coinbase
- *             v2 and OIDC); Android packages: the RKP or factory signer
- *             (flattenAnyAndroidSigner).
+ *   <signer>  the statement signer's inputs (statementSignerInputs.ts).
  *
  * The statement's wallet, request digest and scope are compared with what is
  * proved here, so a mismatch is reported before the prover runs.
  */
 import {ethers} from 'ethers';
-import type {AppAttestWitness} from '../appAttest/revocationStatement';
-import {appSignerInputs} from '../appAttest/appSignerInputs';
-import {
-  flattenAnyAndroidSigner,
-  isAndroidFactorySignerInputs,
-  isAndroidSignerInputs,
-  isAndroidStatementWitness,
-  type AndroidStatementWitness,
-} from '../androidAttest/androidSignerInputs';
 import {GIWA_STATEMENT_LEN, giwaStatementKind, type GiwaStatementCircuit} from '../appAttest/giwaStatement';
 import type {StatementSignerVariant} from '../config/signerPlatform';
 import {bytesToNoirInput, type AttesterCircuitInputs} from './circuitHelpers';
 import type {DojangPlaygroundCircuitInputs} from './dojangPlayground';
+import {statementSignerInputs, type StatementWitness} from './statementSignerInputs';
 
 export interface GiwaStatementVectorRequest {
   circuit: GiwaStatementCircuit;
@@ -55,11 +42,9 @@ export interface GiwaStatementVectorRequest {
   pinnedCaKeyHash?: string;
 }
 
-type Witness = AppAttestWitness | AndroidStatementWitness;
-
 const hexOfBytes = (b: Uint8Array | number[]): string[] => bytesToNoirInput(Array.from(b));
 
-function checkStatement(request: GiwaStatementVectorRequest, witness: Witness): string[] {
+function checkStatement(request: GiwaStatementVectorRequest, witness: StatementWitness): string[] {
   const kind = giwaStatementKind(request.circuit);
   const cd = witness.clientData;
   if (cd.length !== GIWA_STATEMENT_LEN) throw new Error(`statement is ${cd.length} bytes; ${kind.label} v2 takes ${GIWA_STATEMENT_LEN}`);
@@ -89,45 +74,6 @@ function fourOprfPublic(v: string[]): string[] {
   return v;
 }
 
-function signerPart(variant: StatementSignerVariant, request: GiwaStatementVectorRequest, witness: Witness): string[] {
-  const SIGNER: Readonly<Record<StatementSignerVariant, () => string[]>> = {
-    app_attest: () => {
-      if (isAndroidStatementWitness(witness)) throw new Error('An Android statement cannot prove the iPhone circuit');
-      if (!request.pinnedCaKeyHash) throw new Error('The iPhone package needs the pinned App Attest intermediate hash');
-      const w = witness as AppAttestWitness;
-      const s = appSignerInputs(w.credential, w.assertion, request.pinnedCaKeyHash);
-      return [
-        String(s.signer_kind),
-        ...hexOfBytes(s.statement_sig),
-        ...hexOfBytes(s.credential_tbs),
-        String(s.credential_tbs_len),
-        ...hexOfBytes(s.credential_sig),
-        ...hexOfBytes(s.att_auth_data),
-        String(s.att_auth_data_len),
-        ...hexOfBytes(s.att_client_data_hash),
-        ...hexOfBytes(s.assertion_auth_data),
-        String(s.assertion_auth_data_len),
-      ];
-    },
-    android: () => androidPart('android', witness),
-    android_factory: () => androidPart('android_factory', witness),
-  };
-  if (!Object.prototype.hasOwnProperty.call(SIGNER, variant)) {
-    throw new Error(`No signer inputs for variant '${variant}'. Known: ${Object.keys(SIGNER).join(', ')}.`);
-  }
-  return SIGNER[variant]();
-}
-
-function androidPart(variant: 'android' | 'android_factory', witness: Witness): string[] {
-  if (!isAndroidStatementWitness(witness) || witness.variant !== variant) {
-    throw new Error(`Only a ${variant} Android statement proves the ${variant} circuit`);
-  }
-  const signer = witness.signer;
-  const matches = variant === 'android' ? isAndroidSignerInputs(signer) : isAndroidFactorySignerInputs(signer);
-  if (!matches || signer.variant !== variant) throw new Error(`The Android statement's signer inputs are not ${variant}'s`);
-  return flattenAnyAndroidSigner(signer, b => bytesToNoirInput([b])[0], n => String(n), v => v.toString());
-}
-
 const ZERO32 = bytesToNoirInput(new Array(32).fill(0));
 const isZero = (v: string[]) => v.every(x => /^0x0*$/.test(x) || x === '0');
 
@@ -154,7 +100,7 @@ export function flattenGiwaKycV2Inputs(
   variant: StatementSignerVariant,
   base: AttesterCircuitInputs,
   request: GiwaStatementVectorRequest,
-  witness: Witness,
+  witness: StatementWitness,
 ): string[] {
   if (request.circuit !== 'giwa_attestation') throw new Error(`flattenGiwaKycV2Inputs is for giwa_attestation, not ${request.circuit}`);
   const statement = checkStatement(request, witness);
@@ -178,7 +124,7 @@ export function flattenGiwaKycV2Inputs(
     base.coinbase_signer_leaf_index,
     base.merkle_proof_depth,
     ...statement,
-    ...signerPart(variant, request, witness),
+    ...statementSignerInputs(variant, witness, request.pinnedCaKeyHash),
     ...sevenOprf(base.oprf_private),
   ];
 }
@@ -188,7 +134,7 @@ export function flattenDojangV2Inputs(
   variant: StatementSignerVariant,
   base: DojangPlaygroundCircuitInputs,
   request: GiwaStatementVectorRequest,
-  witness: Witness,
+  witness: StatementWitness,
 ): string[] {
   if (request.circuit !== 'dojang_playground') throw new Error(`flattenDojangV2Inputs is for dojang_playground, not ${request.circuit}`);
   const statement = checkStatement(request, witness);
@@ -205,7 +151,7 @@ export function flattenDojangV2Inputs(
     ...base.raw_transaction,
     base.tx_length,
     ...statement,
-    ...signerPart(variant, request, witness),
+    ...statementSignerInputs(variant, witness, request.pinnedCaKeyHash),
     ...sevenOprf(base.oprf_private),
   ];
 }

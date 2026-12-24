@@ -1,9 +1,16 @@
 /**
  * The 201-byte statement that this wallet holds a Binance token (circuits
  * binance-libs/src/statement.nr). It can only say "one", only right after the
- * contract said so, and only on an iPhone.
+ * contract said so; an iPhone signs it with App Attest, an Android phone with
+ * its attested key.
  */
 jest.mock('react-native', () => ({NativeModules: {}, Platform: {OS: 'ios'}}));
+const mockSignAndroid = jest.fn();
+jest.mock('../../androidAttest/androidSigner', () => ({
+  ANDROID_CIRCUIT_TRUST: {},
+  relayIntegrityDecrypter: () => ({}),
+  signStatementOnAndroid: (...a: unknown[]) => mockSignAndroid(...a),
+}));
 const mockEnsureKey = jest.fn();
 const mockAssert = jest.fn();
 jest.mock('../appAttestKey', () => ({
@@ -13,7 +20,7 @@ jest.mock('../appAttestKey', () => ({
 
 import {ethers} from 'ethers';
 import {
-  buildHoldingStatement, HOLDING_STATEMENT_LEN, holdingRequestDigest, prepareHoldingStatement, requireHoldingPlatform,
+  buildHoldingStatement, HOLDING_STATEMENT_LEN, holdingRequestDigest, prepareHoldingStatement,
 } from '../holdingStatement';
 import {checkStatementAge} from '../revocationStatement';
 import {oprfScopeBytesOf} from '../../oprf/circuitInputs';
@@ -96,11 +103,43 @@ describe('making one', () => {
     await expect(prepareHoldingStatement(req(), opts())).rejects.toMatchObject({code: 'E2014'});
     expect(held).not.toHaveBeenCalled();
   });
-  it('Android is refused by its own code before anything is read or signed', async () => {
-    await expect(prepareHoldingStatement(req(), opts({platform: 'android'}))).rejects.toMatchObject({kind: 'iphone_only', code: 'E2029'});
+  describe('on Android', () => {
+    const droid = (o: object = {}) => opts({platform: 'android', android: {native: {}, trust: {}, integrity: {}}, ...o});
+    beforeEach(() => {
+      mockSignAndroid.mockReset().mockImplementation(async () => { order.push('sign'); return {variant: 'android_factory'}; });
+    });
+
+    it('reads the token, then signs exactly those bytes, the chain checked at attested_at', async () => {
+      const w = await prepareHoldingStatement(req(), droid());
+      expect(order).toEqual(['read', 'sign']);
+      const [bytes, o] = mockSignAndroid.mock.calls[0] as [Uint8Array, {now: number}];
+      expect(bytes).toEqual(w.clientData);
+      expect(o.now).toBe(NOW);
+      expect(w).toMatchObject({variant: 'android_factory', attestedAt: NOW, signer: {variant: 'android_factory'}});
+      expect(mockEnsureKey).not.toHaveBeenCalled();
+    });
+    it('makes the same bytes as an iPhone', async () => {
+      expect((await prepareHoldingStatement(req(), droid())).clientData).toEqual((await prepareHoldingStatement(req(), opts())).clientData);
+    });
+    it.each([['not_held', 'E2027'], ['balance_not_one', 'E2028'], ['lookup', 'E3002']] as const)('%s: %s, nothing signed', async (kind, code) => {
+      held.mockRejectedValue(new TokenHoldingError(kind, kind));
+      await expect(prepareHoldingStatement(req(), droid())).rejects.toMatchObject({code});
+      expect(mockSignAndroid).not.toHaveBeenCalled();
+    });
+    it('another token than the one whose mint was found: refused, nothing signed', async () => {
+      held.mockResolvedValue({block: 1, tokenId: ethers.utils.hexZeroPad('0x05', 32)});
+      await expect(prepareHoldingStatement(req(), droid())).rejects.toMatchObject({code: 'E2028'});
+      expect(mockSignAndroid).not.toHaveBeenCalled();
+    });
+    it("the signer's own refusal reaches the screen unchanged", async () => {
+      const refusal = Object.assign(new Error('Device bootloader is unlocked'), {code: 'E2014'});
+      mockSignAndroid.mockRejectedValue(refusal);
+      await expect(prepareHoldingStatement(req(), droid())).rejects.toBe(refusal);
+    });
+  });
+  it.each(['web', '', 'toString'])("an unknown platform '%s' is refused by name", async platform => {
+    await expect(prepareHoldingStatement(req(), opts({platform}))).rejects.toThrow(/No holding statement signer.*Known: ios, android/);
     expect(order).toEqual([]);
-    expect(() => requireHoldingPlatform('android')).toThrow(/proved on iPhone/);
-    expect(() => requireHoldingPlatform('ios')).not.toThrow();
   });
   it('a statement older than ten minutes is not proved', () => {
     expect(() => checkStatementAge(NOW, NOW + 600)).not.toThrow();

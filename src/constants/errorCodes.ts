@@ -264,13 +264,6 @@ export const ErrorCodes = {
     description:
       "The record that issued this wallet's Binance token could not be matched to Binance, so no proof was generated.",
   },
-  // A circuit with an iPhone package only (src/appAttest/holdingStatement.ts).
-  E2029: {
-    code: 'E2029',
-    title: 'iPhone Required',
-    description:
-      'This proof is made on an iPhone. Open the request in ZKProofport on an iPhone.',
-  },
 
   // Network errors
   E3001: {

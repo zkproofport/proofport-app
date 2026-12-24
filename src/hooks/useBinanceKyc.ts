@@ -29,7 +29,8 @@ import {
 import {BINANCE_OPERATORS, verifyBinanceMintTx} from '../utils/binanceKyc';
 import {binanceCircuitInputs} from '../utils/binanceStatementInputs';
 import {HOLDING_CIRCUIT, HOLDING_OFFSET} from '../appAttest/holdingStatement';
-import {checkStatementAge, type AppAttestWitness} from '../appAttest/revocationStatement';
+import {checkStatementAge} from '../appAttest/revocationStatement';
+import type {StatementWitness} from '../utils/statementSignerInputs';
 import {APPLE_APP_ATTEST_CA1_KEY_HASH} from '../appAttest/constants';
 import {signedDigestOf} from '../utils/signedAction';
 import {artifactSourceFor} from '../config/circuitArtifacts';
@@ -77,11 +78,11 @@ export interface BinanceKycProofInputs {
    */
   action?: TypedAction;
   /**
-   * Required: this iPhone's App Attest statement that the wallet holds the
-   * token, made right before the wallet is asked to sign
+   * Required: this phone's signed statement (App Attest on iPhone, Android key
+   * attestation on Android) that the wallet holds the token, made right before the wallet is asked to sign
    * (src/appAttest/holdingStatement.ts).
    */
-  appAttest: {witness: AppAttestWitness};
+  appAttest: {witness: StatementWitness};
 }
 
 export interface EthereumProvider {
@@ -355,6 +356,7 @@ export const useBinanceKyc = (): UseBinanceKycReturn => {
         // Step 7: prepare circuit inputs
         updateStep('inputs', {status: 'in_progress'});
         const flatInputs = binanceCircuitInputs({
+          variant: signerVariant,
           userAddress: inputs.userAddress,
           userSignature,
           userPubkey,

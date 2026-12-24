@@ -1,8 +1,9 @@
 /**
  * The device statement for Binance KYC: right before proving, read the token
  * contract on BNB Smart Chain, and only if this wallet holds exactly one token
- * have this iPhone's App Attest key sign a 201-byte statement saying so. The
- * circuit verifies the statement and its signer.
+ * have this phone's hardware key (App Attest on iPhone, Android key attestation
+ * on Android) sign a 201-byte statement saying so. The circuit verifies the
+ * statement and its signer.
  *
  * Layout (circuits `binance-libs/src/statement.nr`, which checks every field
  * but the token id):
@@ -18,21 +19,28 @@
  *   136    1  balance (balanceOf)            1
  *   137   32  the digest the wallet will sign
  *   169   32  scope Field, BE                = public scope
- *
- * iPhone only: the circuit has one package. On Android this ends at E2029
- * before anything is read or signed.
  */
 import {ethers} from 'ethers';
 import type {TypedAction} from '../config/circuitIds';
 import {currentSignerPlatform, type SignerPlatform} from '../config/signerPlatform';
 import {BABT_CONTRACT, BNB_CHAIN_ID} from '../config/holdingSources';
+import {STATIC_CONFIGS} from '../config/contracts';
+import {getEnvironment} from '../config/environment';
 import {oprfScopeBytesOf} from '../oprf/circuitInputs';
 import {getCircuitDisplayName} from '../utils/circuit';
 import {signedDigestOf, walletSigning} from '../utils/signedAction';
+import type {StatementWitness} from '../utils/statementSignerInputs';
+import {
+  ANDROID_CIRCUIT_TRUST,
+  relayIntegrityDecrypter,
+  signStatementOnAndroid,
+  type AndroidSignOptions,
+} from '../androidAttest/androidSigner';
+import {getAndroidKeyAttestationNative, type AndroidKeyAttestationNative} from '../androidAttest/nativeAndroidKeyAttestation';
 import {requireTokenHolding, TokenHoldingError, type TokenHolding} from '../utils/tokenHolding';
 import {assertClientData, ensureAttestedKey, type AppAttestDeps} from './appAttestKey';
 import {getAppAttestNative, type AppAttestNative} from './nativeAppAttest';
-import {requireProductionCredential, type AppAttestWitness} from './revocationStatement';
+import {requireProductionCredential} from './revocationStatement';
 
 export const HOLDING_CIRCUIT = 'binance_attestation' as const;
 export const HOLDING_STATEMENT_LEN = 201;
@@ -104,27 +112,17 @@ export interface HoldingStatementOverrides {
   platform?: SignerPlatform;
   native?: AppAttestNative;
   keyDeps?: Pick<AppAttestDeps, 'storage' | 'pinnedCaKeyHash'>;
+  android?: {native: AndroidKeyAttestationNative; trust: AndroidSignOptions['trust']; integrity?: AndroidSignOptions['integrity']};
   /** Tests only: the on-chain read and the clock. */
   requireHolding?: typeof requireTokenHolding;
   now?: () => number;
 }
 
-/** Refuses a phone this circuit has no package for (E2029). Called before any lookup. */
-export function requireHoldingPlatform(platform: SignerPlatform = currentSignerPlatform()): void {
-  if (platform === 'ios') return;
-  throw new TokenHoldingError('iphone_only', `${getCircuitDisplayName(HOLDING_CIRCUIT)} is proved on iPhone; this phone is '${platform}'.`);
-}
-
-/** The proof screen's one call: the statement, or an error whose code is the modal to show. */
-export async function prepareHoldingStatement(req: HoldingStatementRequest, o: HoldingStatementOverrides = {}): Promise<AppAttestWitness> {
-  requireHoldingPlatform(o.platform);
-  const appAttest: AppAttestDeps = {...o.keyDeps, native: o.native ?? getAppAttestNative(), log: req.log};
-  const label = getCircuitDisplayName(HOLDING_CIRCUIT);
-  // The key first: a phone without App Attest is told so before any lookup.
-  const key = await ensureAttestedKey(appAttest);
-  requireProductionCredential(key.credential, label);
-  // Read again, right now: the search for the mint transaction took seconds,
-  // and the statement is about this moment.
+/**
+ * Reads the token again, right now -- the search for the mint transaction took
+ * seconds, and the statement is about this moment -- and builds the bytes.
+ */
+async function holdingStatementBytes(req: HoldingStatementRequest, o: HoldingStatementOverrides): Promise<{statement: Uint8Array; attestedAt: number}> {
   const attestedAt = Math.floor((o.now ?? (() => Date.now() / 1000))());
   const holding: TokenHolding = await (o.requireHolding ?? requireTokenHolding)(req.walletAddress, {log: req.log});
   if (holding.tokenId.toLowerCase() !== req.tokenId.toLowerCase()) {
@@ -137,8 +135,44 @@ export async function prepareHoldingStatement(req: HoldingStatementRequest, o: H
     requestDigest: holdingRequestDigest(req.scopeString, req.requestId, req.action),
     scope: oprfScopeBytesOf(req.scopeString),
   });
+  return {statement, attestedAt};
+}
+
+async function iosStatement(req: HoldingStatementRequest, o: HoldingStatementOverrides): Promise<StatementWitness> {
+  const appAttest: AppAttestDeps = {...o.keyDeps, native: o.native ?? getAppAttestNative(), log: req.log};
+  const label = getCircuitDisplayName(HOLDING_CIRCUIT);
+  // The key first: a phone without App Attest is told so before any lookup.
+  const key = await ensureAttestedKey(appAttest);
+  requireProductionCredential(key.credential, label);
+  const {statement, attestedAt} = await holdingStatementBytes(req, o);
   const signed = await assertClientData(appAttest, statement);
   requireProductionCredential(signed.credential, label);
   req.log(`[AppAttest] ${label} holding statement signed with key ${signed.keyId} (counter ${signed.assertion.counter})`);
   return {clientData: statement, attestedAt, credential: signed.credential, assertion: signed.assertion};
+}
+
+async function androidStatement(req: HoldingStatementRequest, o: HoldingStatementOverrides): Promise<StatementWitness> {
+  const native = o.android?.native ?? getAndroidKeyAttestationNative();
+  const trust = o.android?.trust ?? ANDROID_CIRCUIT_TRUST;
+  const integrity =
+    o.android?.integrity ?? relayIntegrityDecrypter(() => STATIC_CONFIGS[getEnvironment()].relay.apiBaseUrl, req.log);
+  const {statement, attestedAt} = await holdingStatementBytes(req, o);
+  // The chain must be valid at attested_at, the statement's own time.
+  const signer = await signStatementOnAndroid(statement, {now: attestedAt, log: req.log, native, trust, integrity});
+  req.log(`[AndroidAttest] ${getCircuitDisplayName(HOLDING_CIRCUIT)} holding statement signed (${signer.variant})`);
+  return {variant: signer.variant, clientData: statement, attestedAt, signer};
+}
+
+const MAKE: Readonly<Record<SignerPlatform, typeof iosStatement>> = Object.freeze({
+  ios: iosStatement,
+  android: androidStatement,
+});
+
+/** The proof screen's one call: the statement, or an error whose code is the modal to show. */
+export async function prepareHoldingStatement(req: HoldingStatementRequest, o: HoldingStatementOverrides = {}): Promise<StatementWitness> {
+  const platform = o.platform ?? currentSignerPlatform();
+  if (!Object.prototype.hasOwnProperty.call(MAKE, platform)) {
+    throw new Error(`No holding statement signer for '${platform}'. Known: ${Object.keys(MAKE).join(', ')}.`);
+  }
+  return MAKE[platform](req, o);
 }

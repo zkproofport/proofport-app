@@ -369,6 +369,19 @@ describe('Android package verifiers', () => {
     },
   );
 
+  // Binance KYC's Android packages (2026-12-25), BNB Smart Chain testnet in every environment.
+  const BINANCE_ROWS = {android: '0xe67d6164cb401f0755c288d79ee8408955557542', android_factory: '0x4502104005440668bb05221dd0cd7cf05f1ec0c2'} as const;
+  it.each(['development', 'staging', 'production'] as const)("%s: Binance KYC's Android packages verify on their own contracts, the published core's pinned ones", env => {
+    for (const v of VARIANTS) {
+      const row = androidVerifierFor('binance_attestation', env, v);
+      expect([v, row.address.toLowerCase(), row.chainId]).toEqual([v, BINANCE_ROWS[v], 97]);
+      expect(row.address).toBe(ethers.utils.getAddress(row.address));
+      expect(CIRCUIT_NETWORKS[env].binance_attestation.chainId).toBe(97);
+      expect(row.address.toLowerCase()).not.toBe(FALLBACK[env].binance_attestation.toLowerCase());
+      expect([v, coreClaim('binance_attestation', 97, v)]).toEqual([v, {kind: 'pinned', address: BINANCE_ROWS[v]}]);
+    }
+  });
+
   const BROADCAST: Record<string, Record<string, string>> = {
     android: {oidc_domain_attestation: 'DeployOidcDomainAttestationAndroid', coinbase_attestation: 'DeployCoinbaseAttestationV2Android', coinbase_country_attestation: 'DeployCoinbaseCountryAttestationV2Android'},
     android_factory: {oidc_domain_attestation: 'DeployOidcDomainAttestationAndroidFactory', coinbase_attestation: 'DeployCoinbaseAttestationV2AndroidFactory', coinbase_country_attestation: 'DeployCoinbaseCountryAttestationV2AndroidFactory'},

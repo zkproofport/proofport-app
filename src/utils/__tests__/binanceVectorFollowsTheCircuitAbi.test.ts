@@ -1,11 +1,14 @@
 /**
  * The Binance KYC input vector against the circuit itself, two ways:
  *
- *   - the compiled circuit's ABI (fixtures/binanceKycAbi.json: name, size and
- *     visibility of each `fn main` parameter, nargo 1.0.0, 2026-12-24);
+ *   - the compiled ABI of each of the three packages (fixtures/binanceKycAbi.json:
+ *     name, size and visibility of each `fn main` parameter, nargo 1.0.0,
+ *     2026-12-24; the Android packages 2026-12-25);
  *   - one synthetic case the circuit accepts (fixtures/binanceKycCircuitCase.json).
  *     The app is given that case's wallet, transaction and request, and must
- *     produce that case's values, parameter by parameter.
+ *     produce that case's values, parameter by parameter. The Android packages
+ *     take the same values but for the signer's, which are checked as one block
+ *     (flattenAnyAndroidSigner has its own tests against the circuits).
  *
  * bb reads the vector positionally, so a value in the wrong place fails on the
  * phone with nothing naming it.
@@ -25,12 +28,19 @@ jest.mock('../../appAttest/appSignerInputs', () => ({
   },
 }));
 
+let mockAndroidSignerLength = 0;
+jest.mock('../../androidAttest/androidSignerInputs', () => ({
+  ...jest.requireActual('../../androidAttest/androidSignerInputs'),
+  flattenAnyAndroidSigner: () => Array.from({length: mockAndroidSignerLength}, (_, i) => String(1_000_000 + i)),
+}));
+
 import {ethers} from 'ethers';
 import abi from './fixtures/binanceKycAbi.json';
 import circuitCase from './fixtures/binanceKycCircuitCase.json';
 import {buildHoldingStatement, HOLDING_STATEMENT_LEN} from '../../appAttest/holdingStatement';
 import {binanceCircuitInputs, type BinanceProofParts} from '../binanceStatementInputs';
 import {CIRCUIT_ARTIFACT_SOURCES} from '../../config/circuitArtifacts';
+import type {StatementSignerVariant} from '../../config/signerPlatform';
 
 type AbiRow = [name: string, size: number, visibility: string];
 const ROWS = abi.binance_attestation as unknown as AbiRow[];
@@ -48,6 +58,7 @@ const operators = [...fillers.slice(0, 6), operator, ...fillers.slice(6)];
 const OPRF_NAMES = ['oprf_key_hash', 'domain', 'scope', 'nullifier', 'oprf_public_key_x', 'oprf_public_key_y', 'oprf_beta', 'oprf_dlog_e', 'oprf_dlog_s', 'oprf_response_x', 'oprf_response_y'];
 
 const parts = (o: Partial<BinanceProofParts> = {}): BinanceProofParts => ({
+  variant: 'app_attest',
   userAddress: wallet,
   userSignature: CASE.user_signature + '1b',
   userPubkey: '0x04' + CASE.user_pubkey_x.slice(2) + CASE.user_pubkey_y.slice(2),
@@ -114,6 +125,53 @@ describe('the vector is the circuit\'s', () => {
     expect(byName(binanceCircuitInputs(parts({operators: many.slice(0, 256)}))).merkle_proof_depth).toEqual([8n]);
     expect(() => binanceCircuitInputs(parts({operators: many}))).toThrow(/9 levels deep/);
   });
+});
+
+describe.each<[StatementSignerVariant, keyof typeof abi]>([
+  ['android', 'binance_attestation_android'], ['android_factory', 'binance_attestation_android_factory'],
+])('the %s package', (variant, pkg) => {
+  const rows = abi[pkg] as unknown as AbiRow[];
+  const first = rows.findIndex(r => r[0] === 'client_data') + 1;
+  const end = rows.findIndex(r => r[0] === 'oprf_public_key_x');
+  const signerRows = rows.slice(first, end);
+  const sizeOf = (rs: AbiRow[]) => rs.reduce((n, r) => n + r[1], 0);
+  const androidWitness = (v: string) => ({variant: v, clientData: bytesOf(CASE.client_data), attestedAt: Number(CASE.attested_at), signer: {variant: v}}) as never;
+  const build = (o: Partial<BinanceProofParts> = {}) => {
+    mockAndroidSignerLength = sizeOf(signerRows);
+    return binanceCircuitInputs(parts({variant, witness: androidWitness(variant), ...o}));
+  };
+
+  it('differs from the iPhone package only in the signer inputs', () => {
+    const names = (rs: AbiRow[]) => rs.map(r => r.join(':'));
+    const iphoneFirst = ROWS.findIndex(r => r[0] === 'client_data') + 1;
+    const iphoneEnd = ROWS.findIndex(r => r[0] === 'oprf_public_key_x');
+    expect(names(rows.slice(0, first))).toEqual(names(ROWS.slice(0, iphoneFirst)));
+    expect(names(rows.slice(end))).toEqual(names(ROWS.slice(iphoneEnd)));
+    expect(signerRows[0]).toEqual(['statement_sig', 64, 'private']);
+  });
+
+  it('fills exactly the ABI, the signer block between the statement and the OPRF inputs', () => {
+    const v = build();
+    const iphone = binanceCircuitInputs(parts());
+    const before = sizeOf(rows.slice(0, first));
+    const after = sizeOf(rows.slice(end));
+    expect(v.length).toBe(sizeOf(rows));
+    expect(v.slice(0, before)).toEqual(iphone.slice(0, before));
+    expect(v.slice(before, before + mockAndroidSignerLength)).toEqual(Array.from({length: mockAndroidSignerLength}, (_, i) => String(1_000_000 + i)));
+    expect(v.slice(-after)).toEqual(iphone.slice(-after));
+    expect(sizeOf(rows.filter(r => r[2] === 'public'))).toBe(CIRCUIT_ARTIFACT_SOURCES.binance_attestation?.[variant].publicInputCount);
+  });
+
+  it("refuses an iPhone's statement, the other chain kind's, and a statement for another request", () => {
+    expect(() => build({witness: parts().witness})).toThrow(new RegExp(`Only a ${variant} Android statement`));
+    expect(() => build({witness: androidWitness(variant === 'android' ? 'android_factory' : 'android')})).toThrow(new RegExp(`Only a ${variant} Android statement`));
+    expect(() => build({signedDigest: '0x' + '11'.repeat(32)})).toThrow(/names another request/);
+  });
+});
+
+it("the iPhone package refuses an Android statement", () => {
+  const witness = {variant: 'android', clientData: bytesOf(CASE.client_data), attestedAt: Number(CASE.attested_at), signer: {variant: 'android'}} as never;
+  expect(() => binanceCircuitInputs(parts({witness}))).toThrow(/cannot prove the iPhone circuit/);
 });
 
 describe('the app builds the statement the circuit accepts', () => {

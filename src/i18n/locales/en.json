@@ -939,10 +939,6 @@
         "title": "Binance Record Could Not Be Used",
         "description": "The record that issued this wallet's Binance token could not be matched to Binance, so no proof was generated."
       },
-      "E2029": {
-        "title": "iPhone Required",
-        "description": "This proof is made on an iPhone. Open the request in ZKProofport on an iPhone."
-      },
       "E3010": {
         "title": "Private Identifier Unreachable",
         "description": "The private identifier for this proof could not be obtained. Check your connection and try again. Nothing was generated."
