@@ -1,3 +1,15 @@
+# [1.12.0](https://github.com/zkproofport/proofport-app/compare/app-v1.11.1...app-v1.12.0) (2026-12-24)
+
+
+### Bug Fixes
+
+* **app:** Binance KYC opens the BABT issuing transaction ([b3a79f0](https://github.com/zkproofport/proofport-app/commit/b3a79f0ec200f0390bba6a1259b1ddb30bdfecec))
+
+
+### Features
+
+* **app:** Binance KYC on Android ([e292d1a](https://github.com/zkproofport/proofport-app/commit/e292d1afe8d6f29e9e605b4e7a6a19888b032fac))
+
 ## [1.11.1](https://github.com/zkproofport/proofport-app/compare/app-v1.11.0...app-v1.11.1) (2026-12-24)
 
 
