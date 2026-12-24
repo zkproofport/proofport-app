@@ -54,6 +54,23 @@ describe('the iOS build targets an SDK Apple still accepts', () => {
     }
   });
 
+  it('the release run takes its image from an input whose default is current', () => {
+    const body = read('release-app.yml');
+    expect(body).toMatch(/^ {4}runs-on: \$\{\{ inputs\.ios_runner \}\}$/m);
+    // Once for workflow_call, once for workflow_dispatch.
+    const inputs = body.split(/^ {6}ios_runner:$/m).slice(1).map((rest) => rest.split(/^ {0,6}\S/m)[0]);
+    expect(inputs).toHaveLength(2);
+    for (const input of inputs) {
+      const chosen = /^ {8}default: (\S+)$/m.exec(input)?.[1];
+      expect(chosen).toMatch(/^xcode-\d+$/);
+      expect(TOO_OLD).not.toContain(chosen);
+    }
+    // macos-26 is there for a day without xcode-27 machines (2026-12-24).
+    // REMOVE IT by April 2027, when Apple stops taking the iOS 26 SDK.
+    const options = [...inputs[1].matchAll(/^ {10}- (\S+)$/gm)].map((m) => m[1]);
+    expect(options).toEqual(['xcode-27', 'macos-26']);
+  });
+
   it.each(macJobs)('%s says which image it wants, never macos-latest', (file) => {
     /*
      * `macos-latest` moves under you: the image behind it changes when GitHub

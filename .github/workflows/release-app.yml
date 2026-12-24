@@ -48,6 +48,10 @@ on:
       ios_submit_for_review:
         type: boolean
         required: true
+      ios_runner:
+        type: string
+        required: false
+        default: xcode-27
   workflow_dispatch:
     inputs:
       tag:
@@ -93,6 +97,13 @@ on:
         description: 'Also submit the App Store version for review (TestFlight upload happens either way)'
         type: boolean
         default: false
+      ios_runner:
+        description: 'macOS image for the iOS build. macos-26 (iOS 26 SDK) only when GitHub gives no xcode-27 machine; Apple takes it until April 2027'
+        type: choice
+        options:
+          - xcode-27
+          - macos-26
+        default: xcode-27
 
 permissions:
   contents: write
@@ -124,7 +135,9 @@ jobs:
     # Before it, macos-26 replaced macos-15 because Apple refused an iOS 18.5
     # SDK upload with validation 409 after a build that had succeeded --
     # an SDK floor shows up only at the upload step.
-    runs-on: xcode-27
+    # On 2026-12-24 three runs got no xcode-27 machine at all, so the image can
+    # be chosen by hand (`ios_runner`).
+    runs-on: ${{ inputs.ios_runner }}
     steps:
       # See build-ios.yml (the beta workflow) for the full rationale:
       # proofport-app depends on three sibling OpenStoa packages via
