@@ -205,10 +205,11 @@ export const ProofCompleteScreen: React.FC = () => {
     if (isBinanceCircuit) {
       // The token lives on BNB Smart Chain mainnet, not on the chain the
       // proof is verified on.
-      navigation.navigate('InAppBrowser', {
-        url: `${TOKEN_EXPLORER}/address/${addr}`,
-        title: t('host.proof.explorerTitle'),
-      });
+      // Generation already found the issuing transaction; show that one.
+      const issuanceTxHash = params.issuanceTxHash;
+      navigation.navigate('InAppBrowser', issuanceTxHash
+        ? {url: `${TOKEN_EXPLORER}/tx/${issuanceTxHash}`, title: t('host.proof.txTitle')}
+        : {url: `${TOKEN_EXPLORER}/address/${addr}`, title: t('host.proof.explorerTitle')});
       return;
     }
     if (isDojangCircuit) {

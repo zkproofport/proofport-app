@@ -437,6 +437,8 @@ export const ProofGenerationScreen: React.FC = () => {
   const didResetOnMountRef = useRef(false);
   const proofStartedAt = useRef<number | null>(null);
   const historyIdRef = useRef<string | null>(null);
+  /** The transaction that issued the token this attempt proves (Binance KYC). */
+  const issuanceTxHashRef = useRef<string | null>(null);
   const failedMarkedRef = useRef(false);
   // One failure (or cancel) per attempt: the step watcher, the catch and an
   // inline path can all see the same failure.
@@ -878,6 +880,7 @@ export const ProofGenerationScreen: React.FC = () => {
         explorerUrl: circuitNet.explorerUrl,
       },
       walletAddress: account || undefined,
+      issuanceTxHash: (resolved === 'binance_attestation' && issuanceTxHashRef.current) || undefined,
       historyId: historyIdRef.current || undefined,
       // The completion screen continues this log through verification.
       proofLog: kept.log,
@@ -1297,12 +1300,14 @@ export const ProofGenerationScreen: React.FC = () => {
 
         addLog('=== Reading the Binance token ===');
         let mint: Awaited<ReturnType<typeof findMintTransaction>>;
+        issuanceTxHashRef.current = null;
         let tokenId: string;
         try {
           const holding = await timer.step('token lookup', () => requireTokenHolding(walletAddress, {log: addLog}));
           tokenId = holding.tokenId;
           mint = await timer.step('issuing transaction lookup', () => findMintTransaction(walletAddress, holding, {log: addLog}));
           verifyBinanceMintTx(mint.rawTransaction, walletAddress);
+          issuanceTxHashRef.current = mint.txHash;
         } catch (e) {
           // "This wallet holds none" is an answer about the wallet, so the
           // picker offers another; anything else is not.

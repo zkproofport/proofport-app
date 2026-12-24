@@ -155,3 +155,21 @@ describe.each(['done', 'another'] as const)('%s completion exit', exit => {
     expect(getActiveProofRequest()?.callbackUrl).toBe('https://relay.example/new');
   });
 });
+
+describe('the Binance explorer button', () => {
+  const wallet = `0x${'11'.repeat(20)}`;
+  const txHash = `0x${'ab'.repeat(32)}`;
+  const original = mockRoute.params;
+  afterEach(() => {mockRoute.params = original;});
+
+  it.each([
+    ['the transaction that issued the token', {issuanceTxHash: txHash}, `https://bsctrace.com/tx/${txHash}`, 'host.proof.txTitle'],
+    ['the wallet when the transaction is not known', {}, `https://bsctrace.com/address/${wallet}`, 'host.proof.explorerTitle'],
+  ])('opens %s', (_what, extra, url, title) => {
+    mockRoute.params = {...original, circuitId: 'binance_attestation', walletAddress: wallet, ...extra} as typeof original;
+    const screen = render(React.createElement(ProofCompleteScreen));
+    const button = screen.root.findAll(node => node.props.title === 'host.proof.complete.viewBnbExplorer' && typeof node.props.onPress === 'function')[0];
+    act(() => {button.props.onPress();});
+    expect(mockActions).toEqual([{type: 'NAVIGATE', payload: {name: 'InAppBrowser', params: {url, title}}}]);
+  });
+});

@@ -80,6 +80,8 @@ export type ProofStackParamList = {
       explorerUrl: string;
     };
     walletAddress?: string;
+    /** The transaction that issued the proved token (Binance KYC), found while proving. */
+    issuanceTxHash?: string;
     historyId?: string;
     /**
      * The generation log, scrubbed and capped (src/utils/proofLog.ts). Present
