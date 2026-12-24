@@ -130,8 +130,26 @@ jobs:
         # same reason, unnoticed, because the lockfile was gitignored.
         run: npm ci --legacy-peer-deps
 
+      # The pod specs come from a public CDN that sometimes answers 429 (release
+      # run 51558417376, 2026-12-24). Only a download failure is tried again; any
+      # other error, such as a version conflict, ends the step at once. Inline,
+      # not a script: a tag is built with the scripts that tag carries.
       - name: Install CocoaPods
-        run: cd proofport-app/ios && bundle exec pod install --repo-update
+        run: |
+          cd proofport-app/ios
+          LOG="$RUNNER_TEMP/pod-install.log"
+          for WAIT in 30 60 120 0; do
+            set +e
+            bundle exec pod install --repo-update 2>&1 | tee "$LOG"
+            CODE=${PIPESTATUS[0]}
+            set -e
+            [ "$CODE" -eq 0 ] && exit 0
+            grep -qE "CDN: trunk|Too Many Requests|Couldn't connect|Could not resolve host|Operation timed out" "$LOG" || exit "$CODE"
+            [ "$WAIT" -eq 0 ] && break
+            echo "::warning::pod install could not download; trying again in ${WAIT}s"
+            sleep "$WAIT"
+          done
+          exit "$CODE"
 
       - name: Decode App Store Connect API key
         env:
