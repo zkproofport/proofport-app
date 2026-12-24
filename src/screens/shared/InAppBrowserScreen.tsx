@@ -1,4 +1,11 @@
-/** Shared internal browser for outbound http(s) links; retains native history. */
+/**
+ * Shared internal browser for outbound http(s) links; retains native history.
+ *
+ * Every stack presents it as a `card`, never as a UIKit modal
+ * (`fullScreenModal`). On iOS an error raised while such a modal was sliding in
+ * could not be presented by ErrorModal; React Native kept believing it was up
+ * and the app took no touches after the browser closed (iPhone, 2026-12-24).
+ */
 import React, {useCallback, useRef, useState} from 'react';
 import {Platform, Pressable, Share, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -20,6 +27,7 @@ export const InAppBrowserScreen: React.FC = () => {
   const [progress, setProgress] = useState(0);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [pageShown, setPageShown] = useState(false);
   const [canGoBack, setCanGoBack] = useState(false);
   const [canGoForward, setCanGoForward] = useState(false);
   const [currentUrl, setCurrentUrl] = useState(url);
@@ -70,16 +78,22 @@ export const InAppBrowserScreen: React.FC = () => {
     </View>
     <View style={styles.page}>
       <WebView ref={webViewRef} source={{uri: url}}
-        onLoadStart={onLoadStart} onLoadEnd={() => {setLoading(false); setProgress(0);}}
+        onLoadStart={onLoadStart} onLoadEnd={() => {setLoading(false); setProgress(0); setPageShown(true);}}
         onLoadProgress={event => setProgress(event.nativeEvent.progress)} onNavigationStateChange={onNavigationStateChange}
         onError={() => showLoadFailure('E3001')}
         onHttpError={event => {
           // Android also reports failures for images and other subresources.
-          if (event.nativeEvent.url === currentUrlRef.current) showLoadFailure('E3002');
+          if (event.nativeEvent.url !== currentUrlRef.current) return;
+          // A 4xx carries a page meant to be read: block explorers answer 403
+          // with a "verify you are human" page that continues by itself.
+          if (event.nativeEvent.statusCode < 500) return;
+          showLoadFailure('E3002');
         }}
         renderError={() => <View />}
         javaScriptEnabled domStorageEnabled
-        style={[styles.page, {backgroundColor: colors.background}]} />
+        // A page that sets no background expects a browser's white one; on the
+        // app's dark colour its black text cannot be read.
+        style={[styles.page, {backgroundColor: pageShown ? '#FFFFFF' : colors.background}]} />
       {failed && <View testID="browser-error" accessibilityLiveRegion="polite" style={[styles.error, {backgroundColor: colors.background}]}>
         <ProofUiIcon name="country" size={36} color={colors.secondary} />
         <Text accessibilityRole="header" style={[styles.errorTitle, {color: colors.text}]}>{t('host.browser.loadErrorTitle')}</Text>

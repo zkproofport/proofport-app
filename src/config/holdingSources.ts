@@ -28,8 +28,12 @@ export const BNB_CHAIN_ID = 56;
 /** The token contract the circuit pins (circuits binance-libs/src/babt.nr). */
 export const BABT_CONTRACT = '0x2B09d47D550061f995A3b5C6F0Fd58005215D7c8';
 
-/** The token chain's block explorer. */
-export const TOKEN_EXPLORER = 'https://bscscan.com';
+/**
+ * The token chain's block explorer, as opened in the in-app browser. Not
+ * bscscan.com: its "verify you are human" page never finishes in a WebView
+ * (checked 2026-12-24; the same address opens in Safari).
+ */
+export const TOKEN_EXPLORER = 'https://bsctrace.com';
 
 export const HOLDING_SOURCES: HoldingSources = Object.freeze({
   chainId: BNB_CHAIN_ID,

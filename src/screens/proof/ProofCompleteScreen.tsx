@@ -19,7 +19,7 @@ import type {ProofStackParamList} from '../../navigation/types';
 import {useCoinbaseKyc, useCoinbaseCountry, useOidcDomain, useGiwaKyc, useDojangPlayground, useHumanPassport, useBinanceKyc, useLogs} from '../../hooks';
 import {proofHistoryStore} from '../../stores';
 import {getVerifierAddressSync, getNetworkConfigForCircuit, canonicalCircuitId, isCircuitId, type CircuitName} from '../../config';
-import {BABT_CONTRACT, TOKEN_EXPLORER} from '../../config/holdingSources';
+import {TOKEN_EXPLORER} from '../../config/holdingSources';
 import {findGiwaAttestationTransaction, findDojangPlaygroundIssuance, getCircuitDisplayName} from '../../utils';
 import {proofLogText} from '../../utils/proofLog';
 
@@ -206,7 +206,7 @@ export const ProofCompleteScreen: React.FC = () => {
       // The token lives on BNB Smart Chain mainnet, not on the chain the
       // proof is verified on.
       navigation.navigate('InAppBrowser', {
-        url: `${TOKEN_EXPLORER}/token/${BABT_CONTRACT}?a=${addr}`,
+        url: `${TOKEN_EXPLORER}/address/${addr}`,
         title: t('host.proof.explorerTitle'),
       });
       return;

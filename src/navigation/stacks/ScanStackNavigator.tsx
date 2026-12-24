@@ -25,7 +25,8 @@ const ScanStackNavigator: React.FC = () => {
           title: route.params?.title ?? (() => {
             try { return new URL(route.params.url).host; } catch { return route.params.url; }
           })(),
-          presentation: 'fullScreenModal',
+          presentation: 'card', // never a UIKit modal: see InAppBrowserScreen
+          gestureEnabled: false,
           animation: 'slide_from_bottom',
         })}
       />

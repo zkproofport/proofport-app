@@ -68,6 +68,39 @@ it('reports a main-page HTTP error once and ignores a failed subresource', async
   expect(mockShowError).toHaveBeenCalledWith('E3002', expect.any(String));
   expect(has('browser-error')).toBe(true);
 });
+it.each([401, 403, 404, 429, 499])('shows the page a %s answer carries, with no error over it', async statusCode => {
+  await render();
+  await act(async () => {web().props.onHttpError({nativeEvent: {statusCode, url: 'https://www.zkproofport.com'}});});
+  expect(mockShowError).not.toHaveBeenCalled();
+  expect(has('browser-error')).toBe(false);
+});
+it.each([500, 503, 599])('covers a %s answer with the retry state', async statusCode => {
+  await render();
+  await act(async () => {web().props.onHttpError({nativeEvent: {statusCode, url: 'https://www.zkproofport.com'}});});
+  expect(mockShowError).toHaveBeenCalledWith('E3002', expect.any(String));
+  expect(has('browser-error')).toBe(true);
+});
+it('puts a white background under a loaded page, so one without its own stays readable', async () => {
+  await render();
+  const background = () => Object.assign({}, ...web().props.style).backgroundColor;
+  expect(background()).not.toBe('#FFFFFF');
+  await act(async () => {web().props.onLoadEnd();});
+  expect(background()).toBe('#FFFFFF');
+});
+it('no host stack presents a screen as a UIKit modal, which the error modal cannot appear over', () => {
+  const {readdirSync, readFileSync} = require('fs'); const {join} = require('path');
+  const dir = join(__dirname, '../../../navigation/stacks');
+  const withBrowser: string[] = [];
+  for (const file of readdirSync(dir).filter((name: string) => name.endsWith('.tsx'))) {
+    const source = readFileSync(join(dir, file), 'utf8');
+    for (const [, value] of source.matchAll(/presentation: '([^']+)'/g)) expect([file, value]).toEqual([file, 'card']);
+    if (source.includes('name="InAppBrowser"')) {
+      expect(source).toContain("presentation: 'card'");
+      withBrowser.push(file);
+    }
+  }
+  expect(withBrowser.sort()).toEqual(['MoreStackNavigator.tsx', 'ProofStackNavigator.tsx', 'ScanStackNavigator.tsx', 'WalletStackNavigator.tsx']);
+});
 it.each(['en', 'ko'] as const)('labels toolbar actions and reflects actual navigation availability in %s', async locale => {
   mockLocale = locale; await render();
   expect(node('browser-back').props.disabled).toBe(true);
